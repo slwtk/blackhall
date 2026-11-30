@@ -1,0 +1,51 @@
+---
+import { Picture } from "astro:assets";
+import { categories, type Product } from "../data/products";
+interface Props {
+  product: Product;
+}
+const { product } = Astro.props;
+const image = product.images[0];
+---
+
+<article
+  class="product-card"
+  id={product.id}
+  tabindex="-1"
+  aria-labelledby={`${product.id}-title`}
+>
+  <div class="product-image">
+    <Picture
+      src={image.src}
+      alt={image.alt}
+      formats={["avif"]}
+      fallbackFormat="webp"
+      widths={[360, 540, 720, image.src.width]}
+      sizes="(min-width: 1440px) 410px, (min-width: 1024px) 29vw, (min-width: 600px) 45vw, 90vw"
+      loading="lazy"
+      decoding="async"
+    />
+  </div>
+  <div class="product-info">
+    <p class="product-category">
+      {categories.find((category) => category.id === product.category)?.title}
+    </p>
+    <h3 id={`${product.id}-title`}>{product.title}</h3>
+    {product.description && (
+      <p class="product-description">{product.description}</p>
+    )}
+    {product.wbUrl ? (
+      <a
+        class="product-buy"
+        href={product.wbUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Купить на Wildberries: ${product.title}`}
+      >
+        Купить на Wildberries
+      </a>
+    ) : (
+      <p class="product-availability">Ссылка на покупку появится позже</p>
+    )}
+  </div>
+</article>

@@ -2,3 +2,14 @@
 *.iml
 .DS_Store
 Thumbs.db
+node_modules/
+dist/
+.astro/
+output/
+output.zip
+.playwright-cli/
+.playwright-mcp/
+test-results/
+playwright-report/
+.env
+.env.*

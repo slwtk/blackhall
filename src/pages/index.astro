@@ -1,0 +1,184 @@
+---
+import { Picture } from "astro:assets";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import ProductCard from "../components/ProductCard.astro";
+import { products, categories, shop } from "../data/products";
+import hero from "../../assets/images/hero.jpg";
+---
+
+<BaseLayout>
+  <Header />
+  <main id="main" tabindex="-1">
+    <section class="hero container" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">Маленький человек. Большой мир.</p>
+        <h1 id="hero-title">
+          Вещи для
+          <br />
+          самых первых
+          <br />
+          <span>дней.</span>
+        </h1>
+        <p class="hero-description">
+          Люлька, текстиль и простые детали
+          <br class="desktop-break" /> для новой жизни рядом с малышом.
+        </p>
+        <a class="button" href="#catalog">
+          Смотреть каталог
+        </a>
+        <p class="hero-signature">
+          Black Hall <span aria-hidden="true">/</span> Для новорождённых
+        </p>
+      </div>
+      <figure class="hero-figure">
+        <Picture
+          src={hero}
+          alt="Светлая детская комната с кроваткой, деревянной мебелью и мягким ковром"
+          formats={["avif"]}
+          fallbackFormat="webp"
+          widths={[480, 720, 960, 1440, 2048]}
+          sizes="(min-width: 1024px) 890px, (min-width: 768px) 720px, (min-width: 600px) 100vw, 480px"
+          loading="eager"
+          fetchpriority="high"
+        />
+        <figcaption>Место, где начинается детство</figcaption>
+      </figure>
+    </section>
+
+    <section
+      class="catalog container"
+      id="catalog"
+      tabindex="-1"
+      aria-labelledby="catalog-title"
+    >
+      <div class="catalog-heading">
+        <div>
+          <p class="eyebrow">Коллекция Black Hall</p>
+          <h2 id="catalog-title">Рядом с первых дней</h2>
+        </div>
+        <p class="section-intro">
+          От люльки до небольшой сумки —<br />
+          знакомимся с коллекцией в деталях.
+        </p>
+      </div>
+      <nav class="categories" aria-label="Категории каталога">
+        {categories.map((category) => (
+          <a href={`#${category.anchor}`}>
+            {category.title}
+            <span class="category-count">
+              {
+                products.filter((product) => product.category === category.id)
+                  .length
+              }
+            </span>
+          </a>
+        ))}
+      </nav>
+      <aside class="catalog-note" aria-label="О предварительном каталоге">
+        <span class="note-label">О каталоге</span>
+        <p>
+          Названия и описания предварительные. На исходных фото есть рекламные
+          надписи: указанные в них свойства пока не подтверждены. Ссылки на
+          покупку добавим после проверки товаров на Wildberries.
+        </p>
+      </aside>
+      <div class="product-grid">
+        {products.map((product) => (
+          <ProductCard product={product} />
+        ))}
+      </div>
+    </section>
+
+    <section
+      class="about"
+      id="about"
+      tabindex="-1"
+      aria-labelledby="about-title"
+    >
+      <div class="container about-inner">
+        <div>
+          <p class="eyebrow">О бренде</p>
+          <h2 id="about-title">
+            Новый мир.
+            <br />
+            <span>Самое важное — рядом.</span>
+          </h2>
+        </div>
+        <div class="about-copy">
+          <p>Black Hall — бренд товаров для новорождённых.</p>
+          <p>
+            В нашей витрине собраны люлька, матрасики, подушки и аксессуары.
+            Здесь можно рассмотреть коллекцию и начать знакомство с брендом.
+          </p>
+          <a class="text-link" href="#catalog">
+            Познакомиться с коллекцией
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="purchase container"
+      id="purchase"
+      tabindex="-1"
+      aria-labelledby="purchase-title"
+    >
+      <p class="eyebrow">Следующий шаг</p>
+      <h2 id="purchase-title">
+        Выбрать здесь.
+        <br />
+        Купить на Wildberries.
+      </h2>
+      {shop.wbUrl ? (
+        <>
+          <p>
+            Продолжите знакомство с коллекцией в магазине Black Hall на
+            Wildberries.
+          </p>
+          <a
+            class="button"
+            href={shop.wbUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Магазин на Wildberries
+          </a>
+        </>
+      ) : (
+        <>
+          <p>
+            Мы готовим ссылки на товары Black Hall.
+            <br />
+            Они появятся здесь после проверки каталога.
+          </p>
+          <span class="preview-label">
+            Предварительная версия · Покупка пока недоступна
+          </span>
+        </>
+      )}
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-main">
+      <a class="wordmark" href="#top" aria-label="Black Hall — в начало">
+        Black Hall
+      </a>
+      <p>
+        Для маленьких.
+        <br />И тех, кто рядом.
+      </p>
+      <nav aria-label="Навигация в подвале">
+        <a href="#catalog">Каталог</a>
+        <a href="#about">О бренде</a>
+        <a href="#purchase">О покупке</a>
+      </nav>
+    </div>
+    <div class="container footer-bottom">
+      <p>© {new Date().getFullYear()} Black Hall</p>
+      <p>Предварительная версия каталога</p>
+      <a href="#top">В начало страницы</a>
+    </div>
+  </footer>
+</BaseLayout>
