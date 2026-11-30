@@ -1,11 +1,18 @@
 ---
 import { Picture } from "astro:assets";
-import { categories, type Product } from "../data/products";
+import { getProductWbUrl, type Product } from "../data/products";
+
 interface Props {
   product: Product;
+  categoryTitle: string;
 }
-const { product } = Astro.props;
-const image = product.images[0];
+const { product, categoryTitle } = Astro.props;
+const [image] = product.images;
+const wbUrl = getProductWbUrl(product);
+
+// Column widths follow the container gutters and grid gaps in Catalog.astro.
+const sizes =
+  "(min-width: 1408px) 414px, (min-width: 1024px) calc((100vw - 168px) / 3), (min-width: 600px) calc((100vw - 88px) / 2), calc(100vw - 40px)";
 ---
 
 <article
@@ -15,37 +22,136 @@ const image = product.images[0];
   aria-labelledby={`${product.id}-title`}
 >
   <div class="product-image">
-    <Picture
-      src={image.src}
-      alt={image.alt}
-      formats={["avif"]}
-      fallbackFormat="webp"
-      widths={[360, 540, 720, image.src.width]}
-      sizes="(min-width: 1440px) 410px, (min-width: 1024px) 29vw, (min-width: 600px) 45vw, 90vw"
-      loading="lazy"
-      decoding="async"
-    />
+    {image?.kind === "local" ? (
+      <Picture
+        src={image.src}
+        alt={image.alt}
+        formats={["avif"]}
+        fallbackFormat="webp"
+        widths={[280, 360, 480, 720]
+          .filter((width) => width < image.src.width)
+          .concat(image.src.width)}
+        sizes={sizes}
+        loading="lazy"
+        decoding="async"
+      />
+    ) : image ? (
+      <img
+        src={image.src}
+        alt={image.alt}
+        width={image.width}
+        height={image.height}
+        loading="lazy"
+        decoding="async"
+      />
+    ) : (
+      <p class="image-placeholder">Фото пока нет</p>
+    )}
   </div>
   <div class="product-info">
-    <p class="product-category">
-      {categories.find((category) => category.id === product.category)?.title}
-    </p>
+    <p class="product-category">{categoryTitle}</p>
     <h3 id={`${product.id}-title`}>{product.title}</h3>
     {product.description && (
       <p class="product-description">{product.description}</p>
     )}
-    {product.wbUrl ? (
-      <a
-        class="product-buy"
-        href={product.wbUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`Купить на Wildberries: ${product.title}`}
-      >
-        Купить на Wildberries
-      </a>
-    ) : (
-      <p class="product-availability">Ссылка на покупку появится позже</p>
-    )}
+    <div class="product-action">
+      {wbUrl ? (
+        <a
+          class="product-buy"
+          href={wbUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Купить на Wildberries: ${product.title}`}
+        >
+          Купить на Wildberries <span aria-hidden="true">↗</span>
+        </a>
+      ) : (
+        <p class="product-availability">Ссылка на покупку появится позже</p>
+      )}
+    </div>
   </div>
 </article>
+
+<style>
+  .product-card,
+  .product-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .product-image {
+    display: grid;
+    aspect-ratio: 3 / 4;
+    background: var(--color-surface);
+    overflow: hidden;
+  }
+
+  .product-image :global(picture),
+  .product-image :global(img) {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .product-image :global(img) {
+    object-fit: contain;
+  }
+
+  .image-placeholder {
+    place-self: center;
+    padding: 16px;
+    color: var(--color-secondary);
+    font-size: 0.875rem;
+    text-align: center;
+  }
+
+  .product-info {
+    padding-block: 16px 8px;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .product-category {
+    margin-bottom: 6px;
+    color: var(--color-secondary);
+    font-size: 0.75rem;
+    font-weight: 650;
+  }
+
+  h3 {
+    font-family: var(--font-display);
+    font-size: clamp(1.85rem, 3vw, 2.125rem);
+    font-weight: 500;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  .product-description {
+    margin-block: 8px 14px;
+    color: var(--color-muted);
+  }
+
+  .product-action {
+    margin-top: auto;
+  }
+
+  .product-buy,
+  .product-availability {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875rem;
+  }
+
+  .product-availability {
+    color: var(--color-muted);
+  }
+
+  .product-buy {
+    width: fit-content;
+    text-decoration: underline;
+  }
+</style>

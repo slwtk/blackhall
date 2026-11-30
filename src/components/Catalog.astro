@@ -1,0 +1,166 @@
+---
+import ProductCard from "./ProductCard.astro";
+import { categories, type Product } from "../data/products";
+
+interface Props {
+  products: readonly Product[];
+}
+const { products } = Astro.props;
+const groups = categories
+  .map((category) => ({
+    ...category,
+    anchor: `category-${category.id}`,
+    products: products.filter((product) => product.category === category.id),
+  }))
+  .filter((group) => group.products.length > 0);
+---
+
+<section
+  class="catalog page-width"
+  id="catalog"
+  tabindex="-1"
+  aria-labelledby="catalog-title"
+>
+  <header class="catalog-heading">
+    <p class="eyebrow">Коллекция Black Hall</p>
+    <h2 id="catalog-title">Рядом с первых дней</h2>
+  </header>
+
+  {groups.length > 0 ? (
+    <>
+      <nav class="categories" aria-label="Категории каталога">
+        {groups.map((group) => (
+          <a href={`#${group.anchor}`}>
+            {group.title} <span>{group.products.length}</span>
+          </a>
+        ))}
+      </nav>
+      <p class="catalog-note">
+        Названия и описания предварительные. Свойства, указанные в рекламных
+        надписях на исходных фото, пока не подтверждены.
+      </p>
+      <ul class="product-grid" role="list">
+        {groups.flatMap((group) =>
+          group.products.map((product, index) => (
+            <li
+              id={index === 0 ? group.anchor : undefined}
+              tabindex={index === 0 ? -1 : undefined}
+            >
+              <ProductCard product={product} categoryTitle={group.title} />
+            </li>
+          )),
+        )}
+      </ul>
+    </>
+  ) : (
+    <p class="catalog-empty">В каталоге пока нет товаров.</p>
+  )}
+</section>
+
+<style>
+  .catalog {
+    padding-block: var(--section-space);
+  }
+
+  .catalog-heading .eyebrow {
+    margin-bottom: 12px;
+  }
+
+  h2 {
+    font-size: clamp(2.45rem, 5vw, 4rem);
+  }
+
+  .categories {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 clamp(16px, 3vw, 36px);
+    margin-top: 24px;
+    padding-block: 4px;
+    border-block: 1px solid var(--color-rule);
+  }
+
+  .categories a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+
+  .categories span {
+    color: var(--color-secondary);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .catalog-note,
+  .catalog-empty {
+    max-width: 64ch;
+    margin-block: 16px 20px;
+    color: var(--color-muted);
+    font-size: 0.875rem;
+  }
+
+  .catalog-empty {
+    margin-bottom: 0;
+    font-size: 1rem;
+  }
+
+  .product-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .product-grid > li {
+    display: flex;
+    min-width: 0;
+  }
+
+  .product-grid > li:target {
+    outline: 1px solid var(--color-secondary);
+    outline-offset: 5px;
+  }
+
+  .product-grid > li:focus-visible {
+    outline-width: 2px;
+  }
+
+  @media (width < 600px) {
+    .categories {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1.3fr) minmax(0, 0.85fr) minmax(0, 1.1fr);
+      gap: 12px;
+    }
+
+    .categories a {
+      display: block;
+      align-content: center;
+      padding-block: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    .categories span {
+      margin-inline-start: 3px;
+    }
+  }
+
+  @media (min-width: 600px) {
+    .product-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 36px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .product-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 40px 28px;
+    }
+  }
+</style>

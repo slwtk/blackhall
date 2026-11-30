@@ -21,7 +21,11 @@ for (const width of [360, 390, 768, 1024, 1440]) {
     await page.goto("/");
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.locator(".product-card")).toHaveCount(6);
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow",
+    );
+    expect(await page.getByRole("article").count()).toBeGreaterThan(0);
     await page
       .getByRole("link", { name: "Смотреть каталог", exact: true })
       .click();
@@ -49,12 +53,6 @@ for (const width of [360, 390, 768, 1024, 1440]) {
     ).toBe(width);
     expect(errors).toEqual([]);
     await expect(page.locator("input, form")).toHaveCount(0);
-    await expect(
-      page.locator('a[href^="https://www.wildberries.ru"]'),
-    ).toHaveCount(0);
-    await expect(
-      page.getByText("Предварительная версия · Покупка пока недоступна"),
-    ).toBeVisible();
     // Every local link must point to a real destination, including footer navigation.
     expect(
       await page
@@ -118,14 +116,16 @@ for (const width of [390, 1440]) {
 
 test("mobile navigation and catalogue work without JavaScript", async ({
   browser,
+  baseURL,
 }) => {
   const context = await browser.newContext({
+    baseURL,
     javaScriptEnabled: false,
     viewport: { width: 390, height: 844 },
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
-  await page.goto("http://127.0.0.1:4322/");
+  await page.goto("/");
   await page.locator(".mobile-menu summary").click();
   await page
     .getByRole("navigation", { name: "Мобильная навигация" })
@@ -135,6 +135,93 @@ test("mobile navigation and catalogue work without JavaScript", async ({
   await expect(
     page.getByRole("heading", { name: "Рядом с первых дней" }),
   ).toBeInViewport();
-  await expect(page.locator(".product-card")).toHaveCount(6);
+  const categories = page.getByRole("navigation", {
+    name: "Категории каталога",
+  });
+  const category = categories.getByRole("link").first();
+  const href = await category.getAttribute("href");
+  await category.click();
+  await expect(page.locator(href!)).toBeInViewport();
+  await expect(page.getByRole("article").first()).toBeVisible();
   await context.close();
 });
+
+test("the local preview publishes the six source products without purchase links", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("article")).toHaveCount(6);
+  await expect(page.locator(".product-card img")).toHaveCount(6);
+  await expect(
+    page.locator('a[href^="https://www.wildberries.ru"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Предварительная версия · Покупка пока недоступна"),
+  ).toBeVisible();
+});
+
+test.describe("mobile touch", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 360, height: 844 },
+  });
+
+  test("menu, category links and touch targets", async ({ page }) => {
+    await page.goto("/");
+    const menu = page.locator(".mobile-menu summary");
+    const nav = page.getByRole("navigation", { name: "Мобильная навигация" });
+    expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await menu.tap();
+    const catalog = nav.getByRole("link", { name: "Каталог" });
+    expect((await catalog.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await catalog.tap();
+    await expect(nav).not.toBeVisible();
+    await expect(page.locator("#catalog")).toBeInViewport();
+    const category = page
+      .getByRole("navigation", { name: "Категории каталога" })
+      .getByRole("link")
+      .last();
+    const href = await category.getAttribute("href");
+    expect((await category.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await category.tap();
+    await expect(page.locator(href!)).toBeInViewport();
+    expect(new URL(page.url()).hash).toBe(href);
+  });
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test.describe(`motion preference: ${reducedMotion}`, () => {
+    test.use({ reducedMotion, viewport: { width: 390, height: 844 } });
+
+    test("respects the motion setting and preserves navigation", async ({
+      page,
+    }) => {
+      await page.goto("/");
+      const menu = page.locator(".mobile-menu summary");
+      const cta = page.getByRole("link", { name: "Смотреть каталог" });
+      const motion = reducedMotion === "no-preference";
+      await expect(page.locator("html")).toHaveCSS(
+        "scroll-behavior",
+        motion ? "smooth" : "auto",
+      );
+      await expect(cta).toHaveCSS(
+        "transition-duration",
+        motion ? "0.16s" : "0s",
+      );
+      expect(
+        await menu
+          .locator(".menu-lines")
+          .evaluate(
+            (icon) => getComputedStyle(icon, "::before").transitionDuration,
+          ),
+      ).toBe(motion ? "0.16s" : "0s");
+      await menu.click();
+      await expect(page.locator(".mobile-menu")).toHaveAttribute("open");
+      await page.keyboard.press("Escape");
+      await cta.click();
+      await expect(page).toHaveURL(/#catalog$/);
+      await expect(page.locator("#catalog-title")).toBeInViewport();
+    });
+  });
+}
