@@ -53,6 +53,17 @@ export function getStaticPaths() {
   ];
 
   return [
+    ...[1, 2, 3, 12].map((count) => ({
+      params: { scenario: `count-${count}` },
+      props: {
+        products: Array.from({ length: count }, (_, index): Product => ({
+          ...sample,
+          id: `item-${index}`,
+          title: `Товар ${index + 1}`,
+          category: index === 0 ? "nursery" : "pillows",
+        })),
+      },
+    })),
     {
       params: { scenario: "populated" },
       props: { products: [sample, ...remaining] },

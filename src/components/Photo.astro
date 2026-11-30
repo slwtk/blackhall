@@ -1,0 +1,43 @@
+---
+import { Picture } from "astro:assets";
+import type { ProductImage } from "../data/products";
+
+interface Props {
+  image: ProductImage;
+  sizes: string;
+  widths?: number[];
+  eager?: boolean;
+}
+
+const {
+  image,
+  sizes,
+  widths = [320, 480, 640, 900],
+  eager = false,
+} = Astro.props;
+---
+
+{image.kind === "local" ? (
+  <Picture
+    src={image.src}
+    alt={image.alt}
+    formats={["avif", "webp"]}
+    fallbackFormat="webp"
+    widths={[
+      ...new Set(widths.map((width) => Math.min(width, image.src.width))),
+    ]}
+    sizes={sizes}
+    loading={eager ? "eager" : "lazy"}
+    decoding="async"
+    fetchpriority={eager ? "high" : undefined}
+  />
+) : (
+  <img
+    src={image.src}
+    alt={image.alt}
+    width={image.width}
+    height={image.height}
+    loading={eager ? "eager" : "lazy"}
+    decoding="async"
+  />
+)}

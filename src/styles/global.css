@@ -36,12 +36,12 @@
 }
 
 @theme {
-  --color-paper: #faf8f5;
-  --color-surface: #ede6dc;
-  --color-accent: #c9b49d;
-  --color-secondary: #796453;
-  --color-ink: #242321;
-  --color-muted: #625a51;
+  --color-paper: #faf8f4;
+  --color-surface: #eee7dc;
+  --color-accent: #d5c5b2;
+  --color-secondary: #77583f;
+  --color-ink: #302820;
+  --color-muted: #625448;
   --color-rule: #d9d0c5;
   --color-inverse: #554b40;
   --color-inverse-accent: #e3d4c0;
@@ -52,7 +52,7 @@
 :root {
   --gutter: 20px;
   --container-max: 1296px;
-  --section-space: clamp(44px, 7vw, 88px);
+  --section-space: clamp(52px, 7vw, 104px);
   color-scheme: light;
   background: var(--color-paper);
   color: var(--color-ink);
@@ -92,7 +92,7 @@ a:active {
   outline: 2px solid var(--color-secondary);
   outline-offset: 5px;
 }
-[tabindex="-1"]:focus:not(:focus-visible) {
+[tabindex="-1"]:focus {
   outline: none;
 }
 h1,
@@ -105,7 +105,7 @@ figure {
 h1,
 h2 {
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 500;
   line-height: 0.98;
   letter-spacing: -0.035em;
 }
@@ -126,9 +126,9 @@ picture {
 }
 .eyebrow {
   color: var(--color-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.13em;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 .wordmark {

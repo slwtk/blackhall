@@ -14,3 +14,7 @@ playwright-report/
 .env
 .env.*
 !.env.example
+src/data/catalog.snapshot.json.lock
+src/data/catalog.snapshot.json.*.tmp
+
+/ratings.json
