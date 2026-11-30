@@ -1,0 +1,94 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: deploy-production-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify and package site
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      publish_artifact: true
+
+  deploy:
+    name: Publish to Beget
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://black-hall.ru/
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download verified site build
+        if: needs.verify.outputs.artifact_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
+          path: dist/
+          digest-mismatch: error
+
+      - name: Publish static files and then index.html
+        env:
+          BEGET_HOST: ${{ vars.BEGET_HOST }}
+          BEGET_USER: ${{ vars.BEGET_USER }}
+          BEGET_DEPLOY_PATH: ${{ vars.BEGET_DEPLOY_PATH }}
+          BEGET_SSH_PRIVATE_KEY: ${{ secrets.BEGET_SSH_PRIVATE_KEY }}
+          BEGET_SSH_KNOWN_HOSTS: ${{ secrets.BEGET_SSH_KNOWN_HOSTS }}
+        run: |
+          if [[ ! -s dist/index.html ]]; then
+            echo '::error::The verified build must contain dist/index.html.'
+            exit 1
+          fi
+          if [[ ! "$BEGET_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ || ! "$BEGET_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then
+            echo '::error::Configure BEGET_HOST and BEGET_USER as an SSH hostname and username.'
+            exit 1
+          fi
+          deploy_path=${BEGET_DEPLOY_PATH%/}
+          if [[ "$deploy_path" != /home/d/druskite/blackhall/public_html ]]; then
+            echo '::error::BEGET_DEPLOY_PATH must match the Black Hall document root.'
+            exit 1
+          fi
+          : "${BEGET_SSH_PRIVATE_KEY:?Configure the BEGET_SSH_PRIVATE_KEY environment secret}"
+          : "${BEGET_SSH_KNOWN_HOSTS:?Configure the BEGET_SSH_KNOWN_HOSTS environment secret}"
+
+          umask 077
+          ssh_dir=$(mktemp -d "$RUNNER_TEMP/beget-ssh.XXXXXX")
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$BEGET_SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$BEGET_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset BEGET_SSH_PRIVATE_KEY BEGET_SSH_KNOWN_HOSTS
+
+          ssh_command="ssh -F /dev/null -i '$ssh_dir/key' -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15"
+          ssh_command+=" -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=$ssh_dir/known_hosts' -o GlobalKnownHostsFile=/dev/null"
+          destination="$BEGET_USER@$BEGET_HOST:$deploy_path/"
+          rsync_options=(--checksum --timeout=60 --rsh="$ssh_command")
+
+          rsync "${rsync_options[@]}" --recursive --exclude='.*' --exclude='/index.html' -- dist/ "$destination"
+          rsync "${rsync_options[@]}" -- dist/index.html "$destination"
+
+      - name: Verify published site over HTTPS
+        run: |
+          response=$(mktemp "$RUNNER_TEMP/blackhall-index.XXXXXX")
+          trap 'rm -f -- "$response"' EXIT
+          status=$(curl --fail --silent --show-error --compressed \
+            --location --max-redirs 3 --proto '=https' --proto-redir '=https' \
+            --retry 3 --retry-all-errors --retry-delay 3 --retry-max-time 60 \
+            --connect-timeout 10 --max-time 20 --header 'Cache-Control: no-cache' \
+            --output "$response" --write-out '%{http_code}' \
+            "https://black-hall.ru/?deploy=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}")
+          if [[ "$status" != 200 ]] || ! cmp -s dist/index.html "$response"; then
+            echo "::error::Expected HTTP 200 and the deployed index.html from black-hall.ru (HTTP $status)."
+            exit 1
+          fi
