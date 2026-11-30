@@ -5,12 +5,9 @@ import { shop } from "../data/products";
 <a class="skip-link" href="#main">
   Перейти к содержимому
 </a>
-<div class="preview-banner">
-  Знакомство с коллекцией <span aria-hidden="true">·</span> Предварительная
-  версия
-</div>
+<div class="preview-banner">Предварительная версия каталога</div>
 <header class="site-header" id="top">
-  <div class="container header-inner">
+  <div class="page-width header-inner">
     <a class="wordmark" href="#top" aria-label="Black Hall — в начало">
       Black Hall
     </a>
@@ -40,7 +37,13 @@ import { shop } from "../data/products";
       <nav id="mobile-navigation" aria-label="Мобильная навигация">
         <a href="#catalog">Каталог</a>
         <a href="#about">О бренде</a>
-        <a href="#purchase">О покупке</a>
+        {shop.wbUrl ? (
+          <a href={shop.wbUrl} target="_blank" rel="noopener noreferrer">
+            Магазин на Wildberries
+          </a>
+        ) : (
+          <a href="#purchase">О покупке</a>
+        )}
       </nav>
     </details>
   </div>
@@ -49,11 +52,11 @@ import { shop } from "../data/products";
 <script>
   const menu = document.querySelector<HTMLDetailsElement>(".mobile-menu");
   const summary = menu?.querySelector("summary");
-  menu?.querySelectorAll("a").forEach((link) => {
+  menu?.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((link) => {
     link.addEventListener("click", () => {
       menu.open = false;
       // Keep keyboard focus in the destination after hiding the menu link.
-      const target = document.querySelector<HTMLElement>(link.hash);
+      const target = document.getElementById(link.hash.slice(1));
       target?.focus({ preventScroll: true });
     });
   });
@@ -77,3 +80,161 @@ import { shop } from "../data/products";
       if (event.matches && menu) menu.open = false;
     });
 </script>
+
+<style>
+  .preview-banner {
+    padding: 5px var(--gutter);
+    background: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  .site-header {
+    position: relative;
+    z-index: 5;
+  }
+
+  .header-inner {
+    min-height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .header-inner .wordmark {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .desktop-nav,
+  .header-shop {
+    display: none;
+  }
+
+  .mobile-menu summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+
+  .mobile-menu summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .mobile-menu summary:active,
+  .mobile-menu[open] summary {
+    color: var(--color-secondary);
+  }
+
+  .menu-lines {
+    position: relative;
+    width: 20px;
+    height: 16px;
+  }
+
+  .menu-lines::before,
+  .menu-lines::after {
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 1px;
+    background: currentColor;
+    content: "";
+  }
+
+  .menu-lines::before {
+    transform: translateY(-4px);
+  }
+
+  .menu-lines::after {
+    transform: translateY(4px);
+  }
+
+  .mobile-menu[open] .menu-lines::before {
+    transform: rotate(45deg);
+  }
+
+  .mobile-menu[open] .menu-lines::after {
+    transform: rotate(-45deg);
+  }
+
+  .mobile-menu nav {
+    position: absolute;
+    top: 100%;
+    inset-inline: var(--gutter);
+    display: grid;
+    padding: 6px 16px 12px;
+    border: 1px solid var(--color-rule);
+    border-top: 0;
+    background: var(--color-paper);
+  }
+
+  .mobile-menu nav a {
+    display: block;
+    min-height: 44px;
+    padding-block: 10px;
+  }
+
+  .mobile-menu nav a + a {
+    border-top: 1px solid var(--color-rule);
+  }
+
+  .skip-link {
+    position: absolute;
+    top: 5px;
+    left: var(--gutter);
+    z-index: 20;
+    padding: 12px;
+    transform: translateY(-160%);
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .skip-link:focus {
+    transform: none;
+  }
+
+  @media (hover: hover) {
+    .mobile-menu summary:hover {
+      color: var(--color-secondary);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .menu-lines::before,
+    .menu-lines::after {
+      transition: transform 160ms ease;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .header-inner {
+      min-height: 80px;
+    }
+
+    .desktop-nav {
+      display: flex;
+      gap: clamp(24px, 4vw, 48px);
+    }
+
+    .desktop-nav a,
+    .header-shop {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      font-size: 0.875rem;
+    }
+
+    .mobile-menu {
+      display: none;
+    }
+  }
+</style>
