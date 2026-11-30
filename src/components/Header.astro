@@ -1,0 +1,79 @@
+---
+import { shop } from "../data/products";
+---
+
+<a class="skip-link" href="#main">
+  Перейти к содержимому
+</a>
+<div class="preview-banner">
+  Знакомство с коллекцией <span aria-hidden="true">·</span> Предварительная
+  версия
+</div>
+<header class="site-header" id="top">
+  <div class="container header-inner">
+    <a class="wordmark" href="#top" aria-label="Black Hall — в начало">
+      Black Hall
+    </a>
+    <nav class="desktop-nav" aria-label="Основная навигация">
+      <a href="#catalog">Каталог</a>
+      <a href="#about">О бренде</a>
+    </nav>
+    {shop.wbUrl ? (
+      <a
+        class="header-shop"
+        href={shop.wbUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Магазин на Wildberries
+      </a>
+    ) : (
+      <a class="header-shop" href="#purchase">
+        О покупке
+      </a>
+    )}
+    <details class="mobile-menu">
+      <summary aria-controls="mobile-navigation">
+        <span>Меню</span>
+        <span class="menu-lines" aria-hidden="true"></span>
+      </summary>
+      <nav id="mobile-navigation" aria-label="Мобильная навигация">
+        <a href="#catalog">Каталог</a>
+        <a href="#about">О бренде</a>
+        <a href="#purchase">О покупке</a>
+      </nav>
+    </details>
+  </div>
+</header>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>(".mobile-menu");
+  const summary = menu?.querySelector("summary");
+  menu?.querySelectorAll("a").forEach((link) => {
+    link.addEventListener("click", () => {
+      menu.open = false;
+      // Keep keyboard focus in the destination after hiding the menu link.
+      const target = document.querySelector<HTMLElement>(link.hash);
+      target?.focus({ preventScroll: true });
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu?.open) {
+      menu.open = false;
+      summary?.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (
+      menu?.open &&
+      event.target instanceof Node &&
+      !menu.contains(event.target)
+    )
+      menu.open = false;
+  });
+  window
+    .matchMedia("(min-width: 768px)")
+    .addEventListener("change", (event) => {
+      if (event.matches && menu) menu.open = false;
+    });
+</script>
