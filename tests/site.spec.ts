@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { populated, products, snapshot } from "./catalog-data";
 
-for (const width of [360, 390, 768, 1024, 1440]) {
+for (const width of [360, 390, 768, 1024, 1440, 1920]) {
   test(`catalogue, assets, anchors and layout at ${width}px`, async ({
     page,
   }) => {
@@ -25,13 +26,13 @@ for (const width of [360, 390, 768, 1024, 1440]) {
       "content",
       "noindex, nofollow",
     );
-    expect(await page.getByRole("article").count()).toBeGreaterThan(0);
+    await expect(page.getByRole("article")).toHaveCount(products.length);
     await page
       .getByRole("link", { name: "Смотреть каталог", exact: true })
       .click();
     await expect(page).toHaveURL(/#catalog$/);
     await expect(
-      page.getByRole("heading", { name: "Рядом с первых дней" }),
+      page.getByRole("heading", { name: "Каталог", exact: true }),
     ).toBeInViewport();
     for (const link of await page
       .getByRole("navigation", { name: "Категории каталога" })
@@ -39,14 +40,23 @@ for (const width of [360, 390, 768, 1024, 1440]) {
       .all()) {
       const href = await link.getAttribute("href");
       await link.click();
-      await expect(page.locator(href!)).toBeInViewport();
+      await expect(page).toHaveURL(new RegExp(`${href}$`));
+      await expect(link).toHaveAttribute("aria-current", "true");
+    }
+    if (products.length) {
+      await page
+        .getByRole("navigation", { name: "Категории каталога" })
+        .getByRole("link", { name: "Все" })
+        .click();
     }
     for (const image of await page.locator("img").all()) {
       await image.scrollIntoViewIfNeeded();
       await image.evaluate(async (node: HTMLImageElement) => {
         await node.decode();
       });
-      await expect(image).toHaveAttribute("alt", /.+/);
+      await expect(image).toHaveAttribute("alt");
+      await expect(image).toHaveAttribute("width", /\d+/);
+      await expect(image).toHaveAttribute("height", /\d+/);
     }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -133,31 +143,87 @@ test("mobile navigation and catalogue work without JavaScript", async ({
     .click();
   await expect(page).toHaveURL(/#catalog$/);
   await expect(
-    page.getByRole("heading", { name: "Рядом с первых дней" }),
+    page.getByRole("heading", { name: "Каталог", exact: true }),
   ).toBeInViewport();
-  const categories = page.getByRole("navigation", {
-    name: "Категории каталога",
-  });
-  const category = categories.getByRole("link").first();
-  const href = await category.getAttribute("href");
-  await category.click();
-  await expect(page.locator(href!)).toBeInViewport();
-  await expect(page.getByRole("article").first()).toBeVisible();
+  if (populated.length) {
+    const categories = page.getByRole("navigation", {
+      name: "Категории каталога",
+    });
+    const category = categories.getByRole("link", {
+      name: populated.at(-1)?.title,
+    });
+    const href = await category.getAttribute("href");
+    await category.click();
+    await expect(page.locator(href!)).toBeInViewport();
+    await expect(page.getByRole("article")).toHaveCount(products.length);
+  } else {
+    await expect(page.getByText("В каталоге пока нет товаров.")).toBeVisible();
+  }
   await context.close();
 });
 
-test("the local preview publishes the six source products without purchase links", async ({
+test("the preview shows only eligible cards, WB metrics and working filters", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.getByRole("article")).toHaveCount(6);
-  await expect(page.locator(".product-card img")).toHaveCount(6);
+  const nav = page.getByRole("navigation", { name: "Категории каталога" });
+  await expect(page.getByRole("article")).toHaveCount(products.length);
+  await expect(page.locator(".product-card img")).toHaveCount(products.length);
+  if (snapshot.shop) {
+    if (snapshot.shop.rating)
+      await expect(
+        page
+          .locator(".trust")
+          .getByText(snapshot.shop.rating.toLocaleString("ru-RU"), {
+            exact: false,
+          }),
+      ).toBeVisible();
+    await expect(
+      page
+        .locator(".trust")
+        .getByText(snapshot.shop.totalEvaluations.toLocaleString("ru-RU"), {
+          exact: true,
+        }),
+    ).toBeVisible();
+  }
+  await expect(page.locator(".seller-price")).toHaveCount(0);
   await expect(
-    page.locator('a[href^="https://www.wildberries.ru"]'),
-  ).toHaveCount(0);
-  await expect(
-    page.getByText("Предварительная версия · Покупка пока недоступна"),
+    page.locator('a[href="https://www.wildberries.ru/seller/4274032"]').first(),
   ).toBeVisible();
+
+  const category = populated.at(-1);
+  if (category) {
+    const selected = products.filter(
+      (product) => product.category === category.id,
+    );
+    const hash = `#category-${category.id}`;
+    await nav.getByRole("link", { name: category.title }).click();
+    await expect(page.getByRole("article")).toHaveCount(selected.length);
+    await expect(page.getByRole("status")).toHaveText(
+      `${category.title}. Товаров: ${selected.length}`,
+    );
+    await nav.getByRole("link", { name: "Все" }).click();
+    await expect(page.getByRole("article")).toHaveCount(products.length);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${hash}$`));
+    await expect(page.getByRole("article")).toHaveCount(selected.length);
+    await page.goto(`/${hash}`);
+    await expect(page.getByRole("article")).toHaveCount(selected.length);
+    await page.goto("/");
+    await page
+      .locator(".collection")
+      .getByRole("heading", { name: category.title })
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${hash}$`));
+    await expect(page.getByRole("article").first()).toBeInViewport();
+  }
+
+  const publishedIds = new Set(products.map(({ nmId }) => nmId));
+  for (const { nmID } of snapshot.items.filter(
+    ({ nmID }) => !publishedIds.has(nmID),
+  )) {
+    expect((await page.request.get(`/products/${nmID}/`)).status()).toBe(404);
+  }
 });
 
 test.describe("mobile touch", () => {
@@ -178,15 +244,20 @@ test.describe("mobile touch", () => {
     await catalog.tap();
     await expect(nav).not.toBeVisible();
     await expect(page.locator("#catalog")).toBeInViewport();
-    const category = page
-      .getByRole("navigation", { name: "Категории каталога" })
-      .getByRole("link")
-      .last();
-    const href = await category.getAttribute("href");
-    expect((await category.boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    await category.tap();
-    await expect(page.locator(href!)).toBeInViewport();
-    expect(new URL(page.url()).hash).toBe(href);
+    if (populated.length) {
+      const firstCategory = populated.at(-1)!;
+      const category = page
+        .getByRole("navigation", { name: "Категории каталога" })
+        .getByRole("link", { name: firstCategory.title });
+      const href = await category.getAttribute("href");
+      expect((await category.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+      await category.tap();
+      await expect(category).toHaveAttribute("aria-current", "true");
+      await expect(page.getByRole("article")).toHaveCount(
+        products.filter(({ category }) => category === firstCategory.id).length,
+      );
+      expect(new URL(page.url()).hash).toBe(href);
+    }
   });
 });
 

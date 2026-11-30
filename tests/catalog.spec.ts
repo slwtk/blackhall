@@ -5,7 +5,7 @@ const fixtures = "http://127.0.0.1:4344";
 const remotePhoto = "https://images.example.test/sample.jpg";
 const wbProductUrl = "https://www.wildberries.ru/catalog/123456789/detail.aspx";
 const photoPath = fileURLToPath(
-  new URL("../assets/images/hero.jpg", import.meta.url),
+  new URL("../assets/catalog/273988837/06.webp", import.meta.url),
 );
 
 test.beforeEach(async ({ context }) => {
@@ -26,8 +26,9 @@ test("a populated catalogue shows available groups, both photo states and verifi
     name: "Категории каталога",
   });
   await expect(categories.getByRole("link")).toHaveText([
-    "Люлька и матрасики 2",
-    "Подушки 3",
+    "Все",
+    "Люльки и комплекты",
+    "Подушки и позиционеры",
   ]);
   await expect(page.getByRole("article")).toHaveCount(5);
 
@@ -35,7 +36,7 @@ test("a populated catalogue shows available groups, both photo states and verifi
   await expect(first.getByText("Фото пока нет")).toBeVisible();
   await expect(first.locator("img")).toHaveCount(0);
   const buy = first.getByRole("link", {
-    name: "Купить на Wildberries: Первый товар",
+    name: "Смотреть на Wildberries: Первый товар",
   });
   await expect(buy).toHaveAttribute("href", wbProductUrl);
   await expect(buy).toHaveAttribute("target", "_blank");
@@ -79,7 +80,7 @@ test("the category anchor still works after its first product is removed", async
   page,
 }) => {
   await page.goto(`${fixtures}/first-removed/`);
-  const link = page.getByRole("link", { name: "Люлька и матрасики 1" });
+  const link = page.getByRole("link", { name: "Люльки и комплекты" });
   await expect(link).toHaveAttribute("href", "#category-nursery");
   await link.click();
   await expect(page).toHaveURL(/#category-nursery$/);
@@ -103,3 +104,36 @@ test("an empty catalogue retains its destination and displays an empty state", a
     page.getByRole("navigation", { name: "Категории каталога" }),
   ).toHaveCount(0);
 });
+
+for (const count of [0, 1, 2, 3, 12]) {
+  for (const width of [390, 768, 1440]) {
+    test(`stable grid with ${count} cards at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${fixtures}/${count ? `count-${count}` : "empty"}/`);
+      await expect(page.getByRole("article")).toHaveCount(count);
+      await page.getByRole("link", { name: "К каталогу" }).focus();
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#catalog")).toBeFocused();
+      await expect(page.locator("#catalog")).toHaveCSS("outline-style", "none");
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width);
+      if (!count) return;
+      const card = page.getByRole("article").first();
+      const before = (await card.boundingBox())!.width;
+      const filters = page.getByRole("navigation", {
+        name: "Категории каталога",
+      });
+      const heading = await page.locator(".catalog-heading").boundingBox();
+      const grid = await page.locator(".product-grid").boundingBox();
+      expect(heading!.y + heading!.height).toBeLessThanOrEqual(grid!.y);
+      const filter = filters.getByRole("link", { name: "Люльки и комплекты" });
+      await filter.focus();
+      await page.keyboard.press("Enter");
+      await expect(filter).toBeFocused();
+      await expect(filter).toHaveCSS("outline-style", "solid");
+      await expect(page.getByRole("article")).toHaveCount(1);
+      expect((await card.boundingBox())!.width).toBeCloseTo(before, 0);
+    });
+  }
+}

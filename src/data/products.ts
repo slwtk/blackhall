@@ -1,18 +1,16 @@
+import { readFileSync } from "node:fs";
+import { parsePrivatePrices } from "./private-prices.ts";
 import type { ImageMetadata } from "astro";
-import pillowBears from "../../assets/images/product1.png";
-import bag from "../../assets/images/product2.png";
-import mattress from "../../assets/images/product3.png";
-import cradle from "../../assets/images/product4.png";
-import thinMattress from "../../assets/images/product5.png";
-import pillowPattern from "../../assets/images/product6.png";
+import { editorial, type Category, type EditorialPhoto } from "./editorial";
+import { buildPublicCatalog } from "./public-catalog";
+import { parseSnapshot } from "./snapshot";
+import snapshot from "./catalog.snapshot.json";
+import type { SellerPrice } from "./snapshot";
 
-export const categories = [
-  { id: "nursery", title: "Люлька и матрасики" },
-  { id: "pillows", title: "Подушки" },
-  { id: "accessories", title: "Аксессуары" },
-] as const;
-
-export type Category = (typeof categories)[number]["id"];
+import { shop as shopLinks } from "./editorial";
+export { categories } from "./editorial";
+const catalogSnapshot = parseSnapshot(snapshot);
+export const shop = { ...shopLinks, metrics: catalogSnapshot.shop };
 
 export type ProductImage =
   | { kind: "local"; src: ImageMetadata; alt: string }
@@ -29,95 +27,63 @@ export interface Product {
   title: string;
   category: Category;
   description?: string;
+  summary?: string;
+  sellerPrice?: SellerPrice;
   images: readonly ProductImage[];
   nmId?: number;
   wbUrl?: `https://www.wildberries.ru/${string}`;
+  rating?: number;
 }
 
-// Preliminary local catalogue. Names and visual descriptions are not specifications.
-// Add nmId and wbUrl only after verification by the brand owner.
-export const products: readonly Product[] = [
+const photos = import.meta.glob<ImageMetadata>(
+  "../../assets/catalog/*/*.webp",
   {
-    id: "cradle",
-    title: "Плетёная люлька",
-    category: "nursery",
-    description: "Светлая люлька с ручками на деревянной подставке.",
-    images: [
-      {
-        kind: "local",
-        src: cradle,
-        alt: "Светлая плетёная люлька на подставке. Исходное фото с инфографикой.",
-      },
-    ],
+    eager: true,
+    import: "default",
   },
-  {
-    id: "mattress",
-    title: "Матрасик с мишками",
-    category: "nursery",
-    description: "Овальная форма и рисунок в тёплых оттенках.",
-    images: [
-      {
-        kind: "local",
-        src: mattress,
-        alt: "Овальный светлый матрасик с рисунком мишек. Исходное фото с инфографикой.",
-      },
-    ],
-  },
-  {
-    id: "thin-mattress",
-    title: "Тонкий матрасик",
-    category: "nursery",
-    description: "Лаконичный матрасик в светлом текстиле.",
-    images: [
-      {
-        kind: "local",
-        src: thinMattress,
-        alt: "Тонкий светлый матрасик на деревянном кресле. Исходное фото с инфографикой.",
-      },
-    ],
-  },
-  {
-    id: "pillow-bears",
-    title: "Подушка с мишками",
-    category: "pillows",
-    description: "Кремовый фон и небольшой рисунок с мишками.",
-    images: [
-      {
-        kind: "local",
-        src: pillowBears,
-        alt: "Кремовая подушка с рисунком мишек. Исходное фото с инфографикой.",
-      },
-    ],
-  },
-  {
-    id: "pillow-pattern",
-    title: "Подушка с рисунком",
-    category: "pillows",
-    description: "Светлая подушка с разноцветными деталями.",
-    images: [
-      {
-        kind: "local",
-        src: pillowPattern,
-        alt: "Светлая подушка с разноцветным рисунком. Исходное фото с инфографикой.",
-      },
-    ],
-  },
-  {
-    id: "bag",
-    title: "Сумка для мамы и малыша",
-    category: "accessories",
-    description: "Светлая текстильная сумка с ручками и рисунком.",
-    images: [
-      {
-        kind: "local",
-        src: bag,
-        alt: "Светлая текстильная сумка с рисунком и ручками. Исходное фото с инфографикой.",
-      },
-    ],
-  },
-];
+);
 
-export const shop: { wbUrl?: `https://www.wildberries.ru/${string}` } = {};
+export const review = process.env.BLACKHALL_MODE !== "production";
+export const showPrices =
+  review && process.env.BLACKHALL_SHOW_PRICES === "true";
+if (
+  process.env.BLACKHALL_SHOW_PRICES === "true" &&
+  (!review || process.env.CI || process.env.NETLIFY)
+)
+  throw new Error("Seller prices are permitted only in a local preview.");
+const privatePrices = showPrices
+  ? parsePrivatePrices(
+      JSON.parse(readFileSync("output/private-prices.json", "utf8")),
+    )
+  : new Map<number, SellerPrice>();
+
+export function getPhoto(nmID: number, { file, alt }: EditorialPhoto) {
+  const src =
+    /^(?:\d{2}|[a-f0-9]{64})\.webp$/.test(file) &&
+    photos[`../../assets/catalog/${nmID}/${file}`];
+  if (!src || !alt.trim())
+    throw new Error(`Missing catalogue image or alt text for article ${nmID}`);
+  return { kind: "local", src, alt } as const;
+}
+
+export const products = buildPublicCatalog(
+  catalogSnapshot,
+  editorial,
+  getPhoto,
+).map((product) => ({
+  ...product,
+  sellerPrice: privatePrices.get(product.nmId),
+}));
+
+if (
+  !review &&
+  products.length === 0 &&
+  process.env.BLACKHALL_ALLOW_EMPTY !== "true"
+) {
+  throw new Error(
+    "Production requires at least one publishable catalogue card.",
+  );
+}
 
 export function getProductWbUrl({ nmId, wbUrl }: Product) {
   const article = wbUrl?.match(

@@ -1,0 +1,45 @@
+---
+import type { SellerPrice } from "../data/snapshot";
+interface Props {
+  price: SellerPrice;
+  compact?: boolean;
+}
+const { price, compact = false } = Astro.props;
+const amount = new Intl.NumberFormat("ru-RU", {
+  style: "currency",
+  currency: price.currency,
+  maximumFractionDigits: 2,
+}).format(price.amount);
+const date = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC" }).format(
+  new Date(price.observedAt),
+);
+---
+
+<div class:list={["seller-price", { compact }]}>
+  <p class="amount">{amount}</p>
+  <p class="price-note">
+    Цена продавца · <time datetime={price.observedAt}>{date}</time>
+  </p>
+  {!compact && (
+    <p class="price-note">Итоговая цена на Wildberries может отличаться.</p>
+  )}
+</div>
+<style>
+  .amount {
+    font-size: 1.65rem;
+    font-weight: 600;
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+  .price-note {
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  .compact .amount {
+    font-size: 1.2rem;
+  }
+  .compact .price-note {
+    font-size: 0.8125rem;
+  }
+</style>

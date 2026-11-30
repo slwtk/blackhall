@@ -1,17 +1,28 @@
 ---
 import "../styles/global.css";
 import { getImage } from "astro:assets";
-import hero from "../../assets/images/hero.jpg";
-const socialImage = await getImage({
-  src: hero,
-  width: 1200,
-  height: 630,
-  fit: "cover",
-  format: "jpg",
-});
-const title = "Black Hall — вещи для первых дней";
-const description =
-  "Познакомьтесь с коллекцией Black Hall: люлька, матрасики, подушки и аксессуары для новорождённых. Предварительная версия каталога.";
+import type { ImageMetadata } from "astro";
+import { review } from "../data/products";
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: { src: ImageMetadata; alt: string };
+}
+
+const {
+  title = "Black Hall — коллекция Baby Hall",
+  description = "Витрина Black Hall. Люльки, комплекты и текстиль Baby Hall на Wildberries.",
+  image,
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const socialImage =
+  image &&
+  (await getImage({
+    src: image.src,
+    width: 900,
+    format: "jpg",
+  }));
 ---
 
 <!doctype html>
@@ -19,18 +30,26 @@ const description =
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
     <meta name="description" content={description} />
-    <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#faf8f5" />
+    {review && <meta name="robots" content="noindex, nofollow" />}
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#faf8f4" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ru_RU" />
     <meta property="og:site_name" content="Black Hall" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:image" content={socialImage.src} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Светлая детская комната" />
+    <meta property="og:url" content={canonical} />
+    {socialImage && image && (
+      <>
+        <meta
+          property="og:image"
+          content={new URL(socialImage.src, canonical)}
+        />
+        <meta property="og:image:alt" content={image.alt} />
+      </>
+    )}
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link
       rel="preload"
@@ -46,7 +65,6 @@ const description =
       type="font/woff2"
       crossorigin
     />
-    <title>{title}</title>
   </head>
   <body>
     <slot />
