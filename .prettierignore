@@ -8,9 +8,8 @@ output.zip
 test-results/
 playwright-report/
 package-lock.json
-AGENTS.md
-SPEC.md
 public/fonts/
-assets/
 
 /ratings.json
+src/data/catalog.json.tmp
+src/data/catalog.json

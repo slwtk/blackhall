@@ -1,19 +1,8 @@
-import { readFile, readdir, stat, writeFile } from "node:fs/promises";
-import { editorial } from "../src/data/editorial.ts";
-import { parseSnapshot } from "../src/data/snapshot.ts";
-import { buildPublicCatalog } from "../src/data/public-catalog.ts";
-import { snapshotPath } from "./wb/snapshot.ts";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { products, review } from "../src/data/products.ts";
 
-const production = process.env.BLACKHALL_MODE === "production";
-const snapshot = parseSnapshot(
-  JSON.parse(await readFile(snapshotPath, "utf8")),
-);
-const expected = buildPublicCatalog(
-  snapshot,
-  editorial,
-  (_nmID, photo) => photo,
-);
-const expectedIds = expected.map(({ id }) => id).sort();
+const production = !review;
+const expectedIds = products.map(({ id }) => String(id)).sort();
 let directory = await readdir("dist/products").catch(
   (error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [];
@@ -58,33 +47,4 @@ if (
 ) {
   throw new Error("Sitemap does not match the indexing policy.");
 }
-if (production) {
-  if (!expectedIds.length && process.env.BLACKHALL_ALLOW_EMPTY !== "true")
-    throw new Error("A production catalogue requires publishable products.");
-  await writeFile(
-    "dist/product-pages.txt",
-    expectedIds.map((id) => id + "\n").join(""),
-  );
-}
 console.log(`Verified ${expectedIds.length} generated product pages.`);
-
-if (production) {
-  const { createHash } = await import("node:crypto");
-  const { join } = await import("node:path");
-  const release = createHash("sha256");
-  async function digest(directory: string) {
-    for (const entry of (
-      await readdir(directory, { withFileTypes: true })
-    ).sort((a, b) => a.name.localeCompare(b.name, "en"))) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) await digest(path);
-      else if (entry.name !== "release.sha256")
-        release
-          .update(path.slice(5))
-          .update("\0")
-          .update(await readFile(path));
-    }
-  }
-  await digest("dist");
-  await writeFile("dist/release.sha256", release.digest("hex") + "\n");
-}

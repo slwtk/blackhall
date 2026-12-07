@@ -4,30 +4,19 @@ import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import Photo from "../components/Photo.astro";
 import Catalog from "../components/Catalog.astro";
-import { categories, getPhoto, products, review, shop } from "../data/products";
+import { brands, categories, categoryId, products } from "../data/products";
+import { shopUrl } from "../data/shop";
 
-const hero = review
-  ? getPhoto(364252781, {
-      file: "06.webp",
-      alt: "Пустая молочная плетёная корзина в светлом интерьере",
-    })
-  : products[0]?.images[0];
-const collections = categories.flatMap((category) => {
-  const product = products.find((product) => product.category === category.id);
-  if (!product) return [];
-  return [{ ...category, image: product.images[0] }];
-});
-const sellerRating = shop.metrics?.rating?.toLocaleString("ru-RU");
-const totalFeedbacks = shop.metrics?.totalEvaluations.toLocaleString("ru-RU");
-const reportDate = new Intl.DateTimeFormat("ru-RU", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "UTC",
-}).format(new Date(shop.metrics?.observedAt ?? "1970-01-01"));
+const hero = products.find((product) => product.photos.length);
+const collections = categories.map((name) => ({
+  name,
+  image: products.find(
+    (product) => product.category === name && product.photos.length,
+  )?.photos[0],
+}));
 ---
 
-<BaseLayout image={hero}>
+<BaseLayout image={hero?.photos[0]?.url} imageAlt={hero?.title}>
   <Header />
   <main id="main" tabindex="-1">
     <section
@@ -35,13 +24,15 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
       aria-labelledby="hero-title"
     >
       <div class="hero-copy">
-        <p class="eyebrow">Коллекция Baby Hall</p>
+        <p class="eyebrow">Коллекция Black Hall</p>
         <h1 id="hero-title">
           Мягкие линии.
           <br />
           Тёплые детали.
         </h1>
-        <p class="hero-description">Плетёные корзины и детский текстиль.</p>
+        <p class="hero-description">
+          Товары из каталога Black Hall на Wildberries.
+        </p>
         <a class="button" href="#catalog">
           Смотреть каталог
         </a>
@@ -49,8 +40,9 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
       {hero && (
         <div class="hero-photo">
           <Photo
-            image={hero}
-            sizes="(min-width: 1440px) 682px, (min-width: 768px) 53vw, calc(100vw - 40px)"
+            src={hero.photos[0].url}
+            alt={hero.title}
+
             eager
           />
         </div>
@@ -64,17 +56,12 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
             <h2 id="collections-title">Коллекции</h2>
           </header>
           <div class="collection-grid">
-            {collections.map(({ id, title, image }) => (
-              <a class="collection" href={`#category-${id}`}>
+            {collections.map(({ name, image }) => (
+              <a class="collection" href={`#category-${categoryId(name)}`}>
                 <div class="collection-photo">
-                  {image && (
-                    <Photo
-                      image={{ ...image, alt: "" }}
-                      sizes="(min-width: 1440px) 650px, (min-width: 600px) 45vw, calc(100vw - 40px)"
-                    />
-                  )}
+                  {image && <Photo src={image.url} alt="" />}
                 </div>
-                <h3>{title}</h3>
+                <h3>{name}</h3>
               </a>
             ))}
           </div>
@@ -82,7 +69,7 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
       </section>
     )}
 
-    <Catalog {products} showDetails />
+    <Catalog />
 
     <section
       class="about"
@@ -92,40 +79,18 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
     >
       <div class="page-width about-inner">
         <div class="about-copy">
-          <p class="eyebrow">О бренде</p>
-          <h2 id="about-title">Baby Hall</h2>
+          <p class="eyebrow">О каталоге</p>
+          <h2 id="about-title">{brands.join(" · ") || "Black Hall"}</h2>
           <p>
-            Baby Hall — бренд плетёных корзин и детского текстиля в ассортименте
-            Black Hall. В каталоге можно рассмотреть фотографии и сравнить
-            размеры и комплектацию.
+            В каталоге можно рассмотреть фотографии товаров и сравнить их
+            характеристики.
           </p>
         </div>
         <div class="trust" aria-labelledby="trust-title">
           <h3 id="trust-title">Black Hall на Wildberries</h3>
-          {shop.metrics && (
-            <dl>
-              <div>
-                <dt>Рейтинг продавца</dt>
-                <dd>
-                  {sellerRating ?? "—"}
-                  <small> / 5</small>
-                </dd>
-              </div>
-              <div>
-                <dt>Оценок товаров WB</dt>
-                <dd>{totalFeedbacks}</dd>
-              </div>
-            </dl>
-          )}
-          {shop.metrics && (
-            <p class="report-date">
-              Данные отчёта Wildberries на{" "}
-              <time datetime={shop.metrics.observedAt}>{reportDate}</time>
-            </p>
-          )}
           <a
             class="text-link"
-            href={shop.wbUrl}
+            href={shopUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -150,7 +115,7 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
       </div>
       <a
         class="button"
-        href={shop.wbUrl}
+        href={shopUrl}
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -192,12 +157,10 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
     aspect-ratio: 1.17;
     overflow: hidden;
   }
-  .hero-photo :global(picture),
   .hero-photo :global(img) {
     height: 100%;
     width: 100%;
-    object-fit: cover;
-    object-position: center 61%;
+    object-fit: contain;
   }
   .collections {
     padding-block: 24px var(--section-space);
@@ -229,12 +192,10 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
     overflow: hidden;
     background: var(--color-surface);
   }
-  .collection-photo :global(picture),
   .collection-photo :global(img) {
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: center 56%;
+    object-fit: contain;
   }
   .collection h3 {
     font-family: var(--font-display);
@@ -266,39 +227,8 @@ const reportDate = new Intl.DateTimeFormat("ru-RU", {
     font-size: 0.9375rem;
     font-weight: 750;
   }
-  .trust dl {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-    margin-block: 14px 12px;
-  }
-  .trust dl > div {
-    display: grid;
-    grid-template-rows: auto 1fr;
-    gap: 4px;
-  }
-  .trust dt {
-    grid-row: 2;
-  }
-  .trust dt,
-  .report-date {
-    color: var(--color-muted);
-    font-size: 0.875rem;
-  }
-  .trust dd {
-    grid-row: 1;
-    font-family: var(--font-display);
-    font-size: clamp(2.5rem, 5vw, 4.7rem);
-    line-height: 1;
-    font-variant-numeric: lining-nums;
-    white-space: nowrap;
-  }
-  .trust dd small {
-    font-size: 0.45em;
-  }
-  .report-date {
-    padding-top: 12px;
-    border-top: 1px solid var(--color-accent);
+  .trust .text-link {
+    margin-top: 12px;
   }
   .purchase {
     display: flex;

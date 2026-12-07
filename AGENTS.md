@@ -3,7 +3,8 @@
 ## Source of truth
 
 - Follow SPEC.md for product and implementation requirements.
-- Treat existing product images as valuable project assets.
+- Wildberries supplies product data. Sync writes the public contract in `src/data/catalog.json`. Astro reads that file during static generation.
+- Preserve the original product copy, characteristic values, photo order and public routes. Use the supplied CDN URLs.
 - Verify assumptions against the existing repository.
 - Consult official documentation when necessary.
 
@@ -45,7 +46,7 @@ Do not consider UI work complete based solely on source code inspection.
 ## Security
 
 - Never commit secrets or API tokens.
-- Never expose Wildberries credentials to the browser.
+- Keep `WB_CONTENT_TOKEN` in the sync environment. Project only public fields into the catalogue. Never publish raw API responses or private seller fields.
 - Use official documented APIs.
 - Do not deploy or push changes without explicit approval.
 - Do not modify files unrelated to the project.
@@ -56,7 +57,7 @@ Before completing an implementation task:
 
 - Run type checking.
 - Run formatting and lint checks when configured.
-- Run relevant automated tests.
-- Run the production build.
+- Run the sync unit tests and the isolated catalogue rebuild test.
+- Run the production build, verify generated routes and run Playwright against that build.
 - Report actual verification results.
 - Clearly disclose remaining issues and unverified assumptions.

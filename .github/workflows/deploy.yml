@@ -8,32 +8,22 @@ on:
         type: boolean
         default: false
 
-  workflow_call:
-    inputs:
-      site_artifact_id:
-        description: Production build verified by CI in this workflow run
-        required: true
-        type: string
-
 permissions: {}
 
 jobs:
   verify:
     name: Verify and package site
-    if: inputs.site_artifact_id == '' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master'
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/ci.yml
     with:
       publish_artifact: true
-      production: true
-      allow_empty_catalog: ${{ inputs.allow_empty_catalog }}
 
   deploy:
     name: Publish to Beget
     needs: verify
-    if: always() && !cancelled() && github.ref == 'refs/heads/master' && (needs.verify.result == 'success' || (needs.verify.result == 'skipped' && inputs.site_artifact_id != ''))
     concurrency:
       group: blackhall-production
       cancel-in-progress: false
@@ -68,7 +58,7 @@ jobs:
       - name: Download verified site build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          artifact-ids: ${{ inputs.site_artifact_id || needs.verify.outputs.artifact_id }}
+          artifact-ids: ${{ needs.verify.outputs.artifact_id }}
           path: dist/
           digest-mismatch: error
 
@@ -82,8 +72,8 @@ jobs:
           BEGET_SSH_KNOWN_HOSTS: ${{ secrets.BEGET_SSH_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          if [[ ! -s dist/index.html || ! -f dist/product-pages.txt ]]; then
-            echo '::error::The verified build must contain the home page and product manifest.'
+          if [[ ! -s dist/index.html ]]; then
+            echo '::error::The verified build must contain the home page.'
             exit 1
           fi
           if [[ ! "$BEGET_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ || ! "$BEGET_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then
@@ -111,7 +101,12 @@ jobs:
           ssh_command+=" -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=$ssh_dir/known_hosts' -o GlobalKnownHostsFile=/dev/null"
           destination="$BEGET_USER@$BEGET_HOST:$deploy_path/"
           rsync_options=(--checksum --timeout=60 --rsh="$ssh_command")
-          mapfile -t product_ids < dist/product-pages.txt
+          shopt -s nullglob
+          product_ids=()
+          for page in dist/products/*/index.html; do
+            directory=${page%/index.html}
+            product_ids+=("${directory##*/}")
+          done
           if [[ ${#product_ids[@]} -eq 0 && "$ALLOW_EMPTY_CATALOG" != true ]]; then
             echo '::error::The verified build has no published product pages.'
             exit 1
@@ -126,17 +121,8 @@ jobs:
           manage_pages() {
             ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" bash -s -- "$1" "$deploy_path" "${product_ids[@]}" < scripts/reconcile-product-pages.sh
           }
-          release=$(cat dist/release.sha256)
-          if [[ ! "$release" =~ ^[a-f0-9]{64}$ ]]; then exit 1; fi
-          deployed=$(ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" "cat '${deploy_path%/*}/.blackhall-release' 2>/dev/null || true")
-          pending=$(ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" "test ! -e '${deploy_path%/*}/.blackhall-deploy-pending' && printf clean || printf pending")
-          if [[ "$release" == "$deployed" && "$pending" == clean ]]; then
-            echo 'Verified production release is unchanged; deployment skipped.'
-            exit 0
-          fi
-          ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" "touch '${deploy_path%/*}/.blackhall-deploy-pending'"
           manage_pages prepare
-          rsync "${rsync_options[@]}" --recursive --exclude='.*' --exclude='/index.html' --exclude='/product-pages.txt' -- dist/ "$destination"
+          rsync "${rsync_options[@]}" --recursive --exclude='.*' --exclude='/index.html' -- dist/ "$destination"
           rsync "${rsync_options[@]}" -- dist/index.html "$destination"
 
           response=$(mktemp "$RUNNER_TEMP/blackhall-index.XXXXXX")
@@ -152,4 +138,3 @@ jobs:
             exit 1
           fi
           manage_pages finish
-          ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" "printf '%s\n' '$release' > '${deploy_path%/*}/.blackhall-release.tmp' && mv '${deploy_path%/*}/.blackhall-release.tmp' '${deploy_path%/*}/.blackhall-release' && rm -f '${deploy_path%/*}/.blackhall-deploy-pending'"

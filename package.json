@@ -16,15 +16,13 @@
     "test": "playwright test",
     "sync:wb": "node scripts/wb/sync.ts",
     "test:unit": "node --test tests/unit/*.test.ts",
-    "photos:wb": "node scripts/wb/import-photo.ts",
-    "photos:restore": "node scripts/wb/cache-cli.ts",
-    "test:production": "node scripts/test-production.ts",
-    "verify:public": "node scripts/verify-public.ts"
+    "test:production": "node --test tests/build.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",
     "astro": "7.4.13",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
@@ -33,7 +31,6 @@
     "@types/node": "24.19.4",
     "prettier": "3.10.1",
     "prettier-plugin-astro": "1.1.2",
-    "sharp": "0.35.6",
     "typescript": "6.0.3"
   }
 }

@@ -1,28 +1,21 @@
 ---
 import "../styles/global.css";
-import { getImage } from "astro:assets";
-import type { ImageMetadata } from "astro";
 import { review } from "../data/products";
 
 interface Props {
   title?: string;
   description?: string;
-  image?: { src: ImageMetadata; alt: string };
+  image?: string;
+  imageAlt?: string;
 }
 
 const {
-  title = "Black Hall — коллекция Baby Hall",
-  description = "Витрина Black Hall. Люльки, комплекты и текстиль Baby Hall на Wildberries.",
+  title = "Black Hall — каталог товаров",
+  description = "Каталог Black Hall. Фотографии и характеристики товаров на Wildberries.",
   image,
+  imageAlt,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const socialImage =
-  image &&
-  (await getImage({
-    src: image.src,
-    width: 900,
-    format: "jpg",
-  }));
 ---
 
 <!doctype html>
@@ -41,13 +34,10 @@ const socialImage =
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    {socialImage && image && (
+    {image && (
       <>
-        <meta
-          property="og:image"
-          content={new URL(socialImage.src, canonical)}
-        />
-        <meta property="og:image:alt" content={image.alt} />
+        <meta property="og:image" content={image} />
+        <meta property="og:image:alt" content={imageAlt} />
       </>
     )}
     <link rel="icon" type="image/png" href="/favicon.png" />

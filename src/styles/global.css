@@ -66,6 +66,7 @@ body {
   margin: 0;
   font-size: 1rem;
   line-height: 1.65;
+  overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
 }
 * {
@@ -116,9 +117,6 @@ img {
   display: block;
   max-width: 100%;
   height: auto;
-}
-picture {
-  display: block;
 }
 .page-width {
   width: min(100% - 2 * var(--gutter), var(--container-max));

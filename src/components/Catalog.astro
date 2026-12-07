@@ -1,15 +1,11 @@
 ---
-import { categories, type Product } from "../data/products";
+import { products, categories, categoryId } from "../data/products";
 import ProductCard from "./ProductCard.astro";
-
-interface Props {
-  products: readonly Product[];
-  showDetails?: boolean;
-}
-
-const { products, showDetails = false } = Astro.props;
-const populated = categories.filter(({ id }) =>
-  products.some(({ category }) => category === id),
+const firstInCategory = new Map(
+  categories.map((name) => [
+    name,
+    products.find((product) => product.category === name)?.id,
+  ]),
 );
 ---
 
@@ -21,14 +17,17 @@ const populated = categories.filter(({ id }) =>
 >
   <div class="catalog-heading">
     <h2 id="catalog-title">Каталог</h2>
-    {populated.length > 0 && (
+    {categories.length > 0 && (
       <nav class="filters" aria-label="Категории каталога">
         <a href="#catalog" data-category="all">
           Все
         </a>
-        {populated.map(({ id, title }) => (
-          <a href={`#category-${id}`} data-category={id}>
-            {title}
+        {categories.map((name) => (
+          <a
+            href={`#category-${categoryId(name)}`}
+            data-category={categoryId(name)}
+          >
+            {name}
           </a>
         ))}
       </nav>
@@ -36,29 +35,21 @@ const populated = categories.filter(({ id }) =>
   </div>
   {products.length ? (
     <ul class="product-grid">
-      {products.map((product, index) => (
+      {products.map((product) => (
         <li
           id={
-            products.findIndex(
-              ({ category }) => category === product.category,
-            ) === index
-              ? `category-${product.category}`
+            firstInCategory.get(product.category) === product.id
+              ? `category-${categoryId(product.category)}`
               : undefined
           }
-          data-product-category={product.category}
+          data-product-category={categoryId(product.category)}
         >
-          <ProductCard {product} {showDetails} />
+          <ProductCard {product} />
         </li>
       ))}
     </ul>
   ) : (
     <p class="empty">В каталоге пока нет товаров.</p>
-  )}
-  {products.some((product) => product.sellerPrice) && (
-    <p class="catalog-price-note">
-      Указаны цены продавца на дату данных. Итоговая стоимость на Wildberries
-      может отличаться.
-    </p>
   )}
   <p class="sr-only" role="status" data-catalog-status></p>
 </section>
@@ -161,16 +152,11 @@ const populated = categories.filter(({ id }) =>
   .product-grid > li {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 6;
+    grid-row: span 5;
     min-width: 0;
   }
   .product-grid > li[hidden] {
     display: none;
-  }
-  .catalog-price-note {
-    color: var(--color-muted);
-    font-size: 0.875rem;
-    max-width: 65ch;
   }
   .empty {
     margin-top: 12px;
