@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  cp,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import type { Product } from "../src/data/catalog.ts";
+
+test("rebuilding the same site adds, updates and removes routes from catalog.json", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "blackhall-ssg-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const path of [
+    "src",
+    "public",
+    "astro.config.mjs",
+    "package.json",
+    "tsconfig.json",
+  ])
+    await cp(path, join(root, path), { recursive: true });
+  await symlink(resolve("node_modules"), join(root, "node_modules"), "dir");
+  const build = async (products: Product[]) => {
+    await writeFile(
+      join(root, "src/data/catalog.json"),
+      JSON.stringify({ products }),
+    );
+    execFileSync(
+      process.execPath,
+      [resolve("node_modules/astro/bin/astro.mjs"), "build"],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          ASTRO_TELEMETRY_DISABLED: "1",
+          BLACKHALL_MODE: "production",
+        },
+        stdio: "pipe",
+      },
+    );
+  };
+  const page = (path: string) => readFile(join(root, "dist", path), "utf8");
+  const item: Product = {
+    id: 101,
+    sellerId: 4274032,
+    title: "Товар для проверки",
+    brand: "Тестовый бренд",
+    category: "Новая категория",
+    description: "Исходное описание",
+    characteristics: [{ name: "Поле", values: ["Значение"] }],
+    photos: [],
+  };
+  const another = {
+    ...item,
+    id: 102,
+    brand: "Второй бренд",
+    category: "Другой предмет",
+  };
+  await build([item]);
+  await assert.rejects(page("products/102/index.html"), { code: "ENOENT" });
+  await build([item, another]);
+  const home = await page("index.html");
+  for (const value of [
+    item.title,
+    item.brand,
+    item.category,
+    another.brand,
+    another.category,
+    "/products/101/",
+    "/products/102/",
+  ])
+    assert.ok(home.includes(value), value);
+  const detail = await page("products/101/index.html");
+  for (const value of [item.description, "Поле", "Значение", "Фото пока нет"])
+    assert.ok(detail.includes(value), value);
+  await build([
+    {
+      ...another,
+      title: "Обновлённое название",
+      description: "Изменённый текст",
+    },
+  ]);
+  assert.match(await page("products/102/index.html"), /Изменённый текст/);
+  assert.match(await page("index.html"), /Обновлённое название/);
+  assert.doesNotMatch(
+    await page("index.html"),
+    /Тестовый бренд|\/products\/101\//,
+  );
+  assert.doesNotMatch(await page("sitemap.xml"), /\/products\/101\//);
+  assert.match(await page("sitemap.xml"), /\/products\/102\//);
+  await assert.rejects(page("products/101/index.html"), { code: "ENOENT" });
+  await build([]);
+  assert.match(await page("index.html"), /В каталоге пока нет товаров/);
+  await assert.rejects(page("products/102/index.html"), { code: "ENOENT" });
+});

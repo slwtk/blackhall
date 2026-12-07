@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { populated, products, snapshot } from "./catalog-data";
+import { categories, categoryId, products, review } from "../src/data/products";
 
 for (const width of [360, 390, 768, 1024, 1440, 1920]) {
   test(`catalogue, assets, anchors and layout at ${width}px`, async ({
@@ -22,10 +22,10 @@ for (const width of [360, 390, 768, 1024, 1440, 1920]) {
     await page.goto("/");
     await page.evaluate(() => document.fonts.ready);
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
-      "content",
-      "noindex, nofollow",
-    );
+    const robots = page.locator('meta[name="robots"]');
+    if (review)
+      await expect(robots).toHaveAttribute("content", "noindex, nofollow");
+    else await expect(robots).toHaveCount(0);
     await expect(page.getByRole("article")).toHaveCount(products.length);
     await page
       .getByRole("link", { name: "Смотреть каталог", exact: true })
@@ -145,12 +145,12 @@ test("mobile navigation and catalogue work without JavaScript", async ({
   await expect(
     page.getByRole("heading", { name: "Каталог", exact: true }),
   ).toBeInViewport();
-  if (populated.length) {
-    const categories = page.getByRole("navigation", {
+  if (categories.length) {
+    const filters = page.getByRole("navigation", {
       name: "Категории каталога",
     });
-    const category = categories.getByRole("link", {
-      name: populated.at(-1)?.title,
+    const category = filters.getByRole("link", {
+      name: categories.at(-1)!,
     });
     const href = await category.getAttribute("href");
     await category.click();
@@ -162,45 +162,33 @@ test("mobile navigation and catalogue work without JavaScript", async ({
   await context.close();
 });
 
-test("the preview shows only eligible cards, WB metrics and working filters", async ({
+test("brand names and category filters follow the catalogue", async ({
   page,
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Категории каталога" });
   await expect(page.getByRole("article")).toHaveCount(products.length);
-  await expect(page.locator(".product-card img")).toHaveCount(products.length);
-  if (snapshot.shop) {
-    if (snapshot.shop.rating)
-      await expect(
-        page
-          .locator(".trust")
-          .getByText(snapshot.shop.rating.toLocaleString("ru-RU"), {
-            exact: false,
-          }),
-      ).toBeVisible();
-    await expect(
-      page
-        .locator(".trust")
-        .getByText(snapshot.shop.totalEvaluations.toLocaleString("ru-RU"), {
-          exact: true,
-        }),
-    ).toBeVisible();
-  }
-  await expect(page.locator(".seller-price")).toHaveCount(0);
+  await expect(page.locator(".product-card img")).toHaveCount(
+    products.filter((p) => p.photos.length).length,
+  );
+  for (const brand of new Set(
+    products.map((product) => product.brand).filter(Boolean),
+  ))
+    await expect(page.locator("#about-title")).toContainText(brand);
   await expect(
     page.locator('a[href="https://www.wildberries.ru/seller/4274032"]').first(),
   ).toBeVisible();
 
-  const category = populated.at(-1);
+  const category = categories.at(-1);
   if (category) {
     const selected = products.filter(
-      (product) => product.category === category.id,
+      (product) => product.category === category,
     );
-    const hash = `#category-${category.id}`;
-    await nav.getByRole("link", { name: category.title }).click();
+    const hash = `#category-${categoryId(category)}`;
+    await nav.getByRole("link", { name: category }).click();
     await expect(page.getByRole("article")).toHaveCount(selected.length);
     await expect(page.getByRole("status")).toHaveText(
-      `${category.title}. Товаров: ${selected.length}`,
+      `${category}. Товаров: ${selected.length}`,
     );
     await nav.getByRole("link", { name: "Все" }).click();
     await expect(page.getByRole("article")).toHaveCount(products.length);
@@ -212,17 +200,10 @@ test("the preview shows only eligible cards, WB metrics and working filters", as
     await page.goto("/");
     await page
       .locator(".collection")
-      .getByRole("heading", { name: category.title })
+      .getByRole("heading", { name: category })
       .click();
     await expect(page).toHaveURL(new RegExp(`${hash}$`));
     await expect(page.getByRole("article").first()).toBeInViewport();
-  }
-
-  const publishedIds = new Set(products.map(({ nmId }) => nmId));
-  for (const { nmID } of snapshot.items.filter(
-    ({ nmID }) => !publishedIds.has(nmID),
-  )) {
-    expect((await page.request.get(`/products/${nmID}/`)).status()).toBe(404);
   }
 });
 
@@ -239,22 +220,22 @@ test.describe("mobile touch", () => {
     const nav = page.getByRole("navigation", { name: "Мобильная навигация" });
     expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await menu.tap();
-    const catalog = nav.getByRole("link", { name: "Каталог" });
+    const catalog = nav.getByRole("link", { name: "Каталог", exact: true });
     expect((await catalog.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await catalog.tap();
     await expect(nav).not.toBeVisible();
     await expect(page.locator("#catalog")).toBeInViewport();
-    if (populated.length) {
-      const firstCategory = populated.at(-1)!;
+    if (categories.length) {
+      const firstCategory = categories.at(-1)!;
       const category = page
         .getByRole("navigation", { name: "Категории каталога" })
-        .getByRole("link", { name: firstCategory.title });
+        .getByRole("link", { name: firstCategory });
       const href = await category.getAttribute("href");
       expect((await category.boundingBox())?.height).toBeGreaterThanOrEqual(44);
       await category.tap();
       await expect(category).toHaveAttribute("aria-current", "true");
       await expect(page.getByRole("article")).toHaveCount(
-        products.filter(({ category }) => category === firstCategory.id).length,
+        products.filter(({ category }) => category === firstCategory).length,
       );
       expect(new URL(page.url()).hash).toBe(href);
     }

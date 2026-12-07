@@ -1,79 +1,52 @@
 ---
-import { getProductWbUrl, type Product } from "../data/products";
+import type { Product } from "../data/catalog";
+import { productUrl } from "../data/shop";
 import Photo from "./Photo.astro";
-import SellerPrice from "./SellerPrice.astro";
 interface Props {
   product: Product;
-  showDetails?: boolean;
 }
-const { product, showDetails = false } = Astro.props;
-const image = product.images[0];
-const buy = getProductWbUrl(product);
-const details =
-  showDetails && product.nmId ? `/products/${product.nmId}/` : undefined;
+const { product } = Astro.props;
+const image = product.photos[0];
+const details = `/products/${product.id}/`;
 const heading = `product-${product.id}`;
-const sizes =
-  "(min-width: 1440px) 416px, (min-width: 1024px) 30vw, (min-width: 600px) 45vw, calc(100vw - 40px)";
 ---
 
 <article class="product-card" aria-labelledby={heading}>
-  {details ? (
-    <a class="card-link" href={details} aria-labelledby={heading}>
-      <div class="card-photo">{image && <Photo image={image} {sizes} />}</div>
-      <h3 id={heading}>{product.title}</h3>
-    </a>
-  ) : (
-    <div class="card-link">
-      <div class="card-photo">
-        {image ? <Photo image={image} {sizes} /> : <p>Фото пока нет</p>}
-      </div>
-      <h3 id={heading}>{product.title}</h3>
+  <a class="card-link" href={details} aria-labelledby={heading}>
+    <div class="card-photo">
+      {image ? (
+        <Photo src={image.url} alt={product.title} />
+      ) : (
+        <p>Фото пока нет</p>
+      )}
     </div>
-  )}
-  <p class="card-description">{product.summary ?? product.description}</p>
-  <div class="card-meta">
-    {product.sellerPrice && <SellerPrice price={product.sellerPrice} compact />}
-    {product.rating && (
-      <p
-        class="card-rating"
-        aria-label={`Рейтинг на Wildberries: ${product.rating.toLocaleString("ru-RU")} из 5`}
-      >
-        <span aria-hidden="true">★</span>{" "}
-        {product.rating.toLocaleString("ru-RU")}{" "}
-        <span class="rating-source">/ 5 · WB</span>
-      </p>
-    )}
-  </div>
-  {details ? (
-    <a
-      class="button details-link"
-      href={details}
-      aria-label={`Подробнее о товаре: ${product.title}`}
-    >
-      Подробнее о товаре
-    </a>
-  ) : (
-    <span></span>
-  )}
-  {buy ? (
-    <a
-      class="text-link wb-button"
-      href={buy}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`Смотреть на Wildberries: ${product.title}`}
-    >
-      Смотреть на Wildberries
-    </a>
-  ) : (
-    <p class="card-description">Ссылка на покупку появится позже</p>
-  )}
+    <h3 id={heading}>{product.title}</h3>
+  </a>
+  <p class="card-description">
+    {[product.brand, product.category].filter(Boolean).join(" · ")}
+  </p>
+  <a
+    class="button details-link"
+    href={details}
+    aria-label={`Подробнее о товаре: ${product.title}`}
+  >
+    Подробнее о товаре
+  </a>
+  <a
+    class="text-link wb-button"
+    href={productUrl(product.id)}
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label={`Смотреть на Wildberries: ${product.title}`}
+  >
+    Смотреть на Wildberries
+  </a>
 </article>
 <style>
   .product-card {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 6;
+    grid-row: span 5;
     min-width: 0;
     padding-bottom: 32px;
   }
@@ -90,7 +63,6 @@ const sizes =
     display: grid;
     place-items: center;
   }
-  .card-photo :global(picture),
   .card-photo :global(img) {
     width: 100%;
     height: 100%;
@@ -110,26 +82,6 @@ const sizes =
     padding-top: 6px;
     padding-bottom: 12px;
     line-height: 1.6;
-  }
-  .card-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
-    padding-bottom: 16px;
-  }
-  .card-rating {
-    font-size: 0.875rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .card-rating > span:first-child {
-    color: var(--color-secondary);
-  }
-  .rating-source {
-    font-weight: 400;
-    color: var(--color-muted);
   }
   .details-link {
     width: 100%;

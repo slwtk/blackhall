@@ -1,5 +1,5 @@
 ---
-import { shop } from "../data/products";
+import { shopUrl } from "../data/shop";
 const home = Astro.url.pathname === "/" ? "" : "/";
 ---
 
@@ -13,12 +13,12 @@ const home = Astro.url.pathname === "/" ? "" : "/";
     </a>
     <nav class="desktop-nav" aria-label="Основная навигация">
       <a href={`${home}#catalog`}>Каталог</a>
-      <a href={`${home}#about`}>О бренде</a>
+      <a href={`${home}#about`}>О каталоге</a>
       <a href={`${home}#purchase`}>Как купить</a>
     </nav>
     <a
       class="header-shop"
-      href={shop.wbUrl}
+      href={shopUrl}
       target="_blank"
       rel="noopener noreferrer"
     >
@@ -31,9 +31,9 @@ const home = Astro.url.pathname === "/" ? "" : "/";
       </summary>
       <nav id="mobile-navigation" aria-label="Мобильная навигация">
         <a href={`${home}#catalog`}>Каталог</a>
-        <a href={`${home}#about`}>О бренде</a>
+        <a href={`${home}#about`}>О каталоге</a>
         <a href={`${home}#purchase`}>Как купить</a>
-        <a href={shop.wbUrl} target="_blank" rel="noopener noreferrer">
+        <a href={shopUrl} target="_blank" rel="noopener noreferrer">
           Магазин на Wildberries
         </a>
       </nav>
