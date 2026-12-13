@@ -203,6 +203,7 @@ const byId = new Map(
   products.map((product) => ["product-" + product.id, product]),
 );
 const pages = new Map([["/", home]]);
+pages.set("/partners/", await readPage("partners/index.html"));
 for (const path of ["/catalog/", "/adult/"] as const) {
   const page = await readPage(path.slice(1) + "index.html");
   pages.set(path, page);

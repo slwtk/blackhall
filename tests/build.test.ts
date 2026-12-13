@@ -18,6 +18,7 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const path of [
     "src",
+    "design/content/partners.md",
     "scripts/verify-build.ts",
     "public",
     "astro.config.mjs",

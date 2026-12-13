@@ -7,6 +7,9 @@ const home = Astro.url.pathname === "/" ? "" : "/";
 {shops.size > 0 && <a href={home + "#sellers"}>Магазины</a>}
 {brands.length > 0 && <a href={home + "#brands"}>Бренды</a>}
 <a href={home + "#about"}>О проекте</a>
-<a href="mailto:blackhall123@yandex.ru" title="Написать о сотрудничестве">
+<a
+  href="/partners/"
+  aria-current={Astro.url.pathname === "/partners/" ? "page" : undefined}
+>
   Партнёрам <span aria-hidden="true">↗</span>
 </a>

@@ -8,6 +8,7 @@ export const GET: APIRoute = ({ site }) => {
         "/",
         "/catalog/",
         "/adult/",
+        "/partners/",
         ...products.map(({ id }) => `/products/${id}/`),
       ];
   const entries = routes.map(
