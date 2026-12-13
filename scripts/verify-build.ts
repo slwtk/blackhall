@@ -1,11 +1,14 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse, type HTMLElement } from "node-html-parser";
+import { displayName, countLabel } from "../src/data/display.ts";
 import type { Product } from "../src/data/catalog.ts";
 import {
   products,
   review,
-  categories,
+  brands,
+  listings,
+  catalogPath,
   categoryId,
   productLabel,
   shopName,
@@ -49,7 +52,7 @@ function checkCard(card: HTMLElement, product: Product) {
   const path = `/products/${product.id}/`;
   const label = normalize(productLabel(product));
   assert.deepEqual(attributes(card, "a.card-link"), [path]);
-  assert.deepEqual(attributes(card, "a.details-link"), [path]);
+  assert.equal(card.querySelectorAll("a").length, 1);
   assert.deepEqual(texts(card, ".card-link h3"), [label]);
   assert.deepEqual(texts(card, ".card-link .card-photo"), [
     product.photos.length ? "" : "Фото пока нет",
@@ -64,18 +67,17 @@ function checkCard(card: HTMLElement, product: Product) {
   );
   assert.deepEqual(texts(card, ".card-description"), [
     normalize(
-      [product.brand, product.category]
+      [displayName(product.brand), shopName(product)]
         .filter((value) => value.trim())
         .join(" · "),
     ),
   ]);
-  checkWB(card, "a.wb-button", product.id);
 }
 
 function checkProduct(page: HTMLElement, product: Product) {
   const { id, photos, description, sellerId } = product;
   const title = productLabel(product);
-  const summary = [product.brand, product.category]
+  const summary = [displayName(product.brand), product.category]
     .filter((value) => value.trim())
     .join(" · ");
   assert.deepEqual(
@@ -167,60 +169,73 @@ async function readPage(path: string) {
 }
 
 const home = await readPage("index.html");
+
+assert.equal(home.querySelectorAll("article").length, 0);
 assert.deepEqual(
-  new Set(attributes(home, 'a[href^="/products/"]')),
-  new Set(expectedIds.map((id) => `/products/${id}/`)),
-);
-assert.deepEqual(
-  attributes(home, "#sellers a"),
-  [...shops.values()].flatMap(({ sellerId }) =>
-    sellerId ? [`https://www.wildberries.ru/seller/${sellerId}`] : [],
-  ),
-);
-assert.deepEqual(
-  texts(home, "#sellers li"),
-  [...shops.values()].map((shop) => normalize(shopName(shop)!)),
-);
-const byId = new Map(
-  products.map((product) => [`product-${product.id}`, product]),
-);
-const covers = new Map<string, string>();
-for (const { category, photos } of products) {
-  if (photos.length && !covers.has(category))
-    covers.set(category, photos[0].url);
-}
-assert.deepEqual(
-  attributes(home, ".hero-photo img", "src"),
-  [...covers.values()].slice(0, 1),
-);
-assert.deepEqual(
-  attributes(home, ".collection img", "src"),
-  categories.flatMap((name) => covers.get(name) ?? []),
-);
-assert.deepEqual(
-  attributes(home, ".filters a", "data-category"),
-  categories.length ? ["all", ...categories.map(categoryId)] : [],
-);
-const cards = home.querySelectorAll("#catalog article");
-assert.equal(cards.length, products.length);
-assert.deepEqual(
-  attributes(home, ".filters a"),
-  categories.length
-    ? ["#catalog", ...categories.map((name) => `#category-${categoryId(name)}`)]
+  texts(home, ".stats li"),
+  products.length
+    ? [
+        countLabel(products.length),
+        countLabel(brands.length, "brands"),
+        countLabel(shops.size, "stores"),
+      ]
     : [],
 );
 assert.deepEqual(
-  attributes(home, ".collection"),
-  categories.map((name) => `#category-${categoryId(name)}`),
+  texts(home, "#brands a span"),
+  brands.map((b) => normalize(displayName(b))),
 );
-for (const [index, product] of products.entries()) {
-  try {
-    const card = cards[index];
-    checkCard(card, product);
-    assert.equal(
-      card.parentNode?.getAttribute("data-product-category"),
-      categoryId(product.category),
+assert.deepEqual(
+  texts(home, "#sellers .store-name").sort(),
+  [...shops.values()].map((s) => normalize(shopName(s))).sort(),
+);
+assert.deepEqual(attributes(home, ".hero img", "src"), [
+  "/images/editorial/hero.webp",
+]);
+assert.deepEqual(attributes(home, ".hero img", "fetchpriority"), ["high"]);
+for (const img of home.querySelectorAll("img")) {
+  const src = img.getAttribute("src")!;
+  assert.ok(src.startsWith("/images/editorial/"));
+  assert.ok((await stat("dist" + src)).isFile());
+}
+const byId = new Map(
+  products.map((product) => ["product-" + product.id, product]),
+);
+const pages = new Map([["/", home]]);
+for (const path of ["/catalog/", "/adult/"] as const) {
+  const page = await readPage(path.slice(1) + "index.html");
+  pages.set(path, page);
+  const items = listings[path] ?? [];
+  const categories = [
+    ...new Set(items.map((item) => item.category).filter((c) => c.trim())),
+  ];
+  assert.deepEqual(
+    attributes(page, ".filters a"),
+    categories.length
+      ? [
+          "#catalog",
+          ...categories.map((name) => "#category-" + categoryId(name)),
+        ]
+      : [],
+  );
+  const cards = page.querySelectorAll("#catalog article");
+  assert.equal(cards.length, items.length);
+  items.forEach((product, i) => checkCard(cards[i], product));
+}
+for (const page of pages.values()) {
+  for (const href of attributes(page, "a")) {
+    if (!href || href.startsWith("mailto:")) continue;
+    const [path, fragment] = href.split("#");
+    const target = path ? pages.get(path) : page;
+    assert.ok(
+      target || byId.has("product-" + path.match(/^\/products\/(\d+)\/$/)?.[1]),
+      href,
     );
+    if (fragment) assert.ok(target?.querySelector("#" + fragment), href);
+  }
+}
+for (const product of products) {
+  try {
     const detail = await readPage(`products/${product.id}/index.html`);
     checkProduct(detail, product);
     for (const related of detail.querySelectorAll(".related article")) {
@@ -228,6 +243,7 @@ for (const [index, product] of products.entries()) {
       assert.ok(item);
       assert.equal(item.category, product.category);
       assert.notEqual(item.id, product.id);
+      assert.equal(catalogPath(item), catalogPath(product));
       checkCard(related, item);
     }
   } catch (cause) {
@@ -236,6 +252,16 @@ for (const [index, product] of products.entries()) {
 }
 
 const sitemap = await readFile("dist/sitemap.xml", "utf8");
+const robots = await readFile("dist/robots.txt", "utf8");
+assert.equal(
+  robots.includes("Sitemap: https://black-hall.ru/sitemap.xml"),
+  production,
+);
+for (const path of pages.keys())
+  assert.equal(
+    sitemap.includes("<loc>https://black-hall.ru" + path + "</loc>"),
+    production,
+  );
 const sitemapIds = [...sitemap.matchAll(/\/products\/(\d+)\/<\/loc>/g)]
   .map((match) => match[1])
   .sort();

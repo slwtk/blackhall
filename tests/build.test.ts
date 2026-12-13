@@ -77,21 +77,28 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   };
   await build([item]);
   await assert.rejects(page("products/102/index.html"), { code: "ENOENT" });
+  const banner = `/images/editorial/stores/${another.sellerSid}.webp`;
+  assert.ok(!(await page("index.html")).includes(banner));
+  await cp("public/images/editorial/home.webp", join(root, "public", banner));
   await build([item, another]);
+  const catalogue = await page("catalog/index.html");
   const home = await page("index.html");
+  assert.ok(home.includes(banner));
+  await rm(join(root, "public", banner));
   for (const value of [
-    item.title,
     item.brand,
     item.category,
     another.brand,
     another.category,
     another.sellerName,
-    `https://www.wildberries.ru/seller/${item.sellerId}`,
-    "/products/101/",
-    "/products/102/",
   ])
     assert.ok(home.includes(value), value);
+  for (const value of [item.title, "/products/101/", "/products/102/"])
+    assert.ok(catalogue.includes(value));
   const detail = await page("products/101/index.html");
+  assert.ok(
+    detail.includes(`https://www.wildberries.ru/seller/${item.sellerId}`),
+  );
   for (const value of [item.description, "Поле", "Значение", "Фото пока нет"])
     assert.ok(detail.includes(value), value);
   const secondDetail = await page("products/102/index.html");
@@ -106,8 +113,9 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
       description: "Изменённый текст",
     },
   ]);
+  assert.ok(!(await page("index.html")).includes(banner));
   assert.match(await page("products/102/index.html"), /Изменённый текст/);
-  assert.match(await page("index.html"), /Обновлённое название/);
+  assert.match(await page("catalog/index.html"), /Обновлённое название/);
   assert.doesNotMatch(
     await page("index.html"),
     /Тестовый бренд|\/products\/101\/|\/seller\/4274032/,
@@ -130,9 +138,9 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
     await page("products/101/index.html"),
     /href="\/#category-|id="description-title"|id="properties-title"/,
   );
-  assert.match(await page("index.html"), /Артикул WB 101/);
+  assert.match(await page("catalog/index.html"), /Артикул WB 101/);
   assert.doesNotMatch(
-    await page("index.html"),
+    await page("catalog/index.html"),
     /aria-label="Категории каталога"/,
   );
   await build([]);

@@ -4,7 +4,12 @@ import { products, review } from "../data/products";
 export const GET: APIRoute = ({ site }) => {
   const routes = review
     ? []
-    : ["/", ...products.map(({ id }) => `/products/${id}/`)];
+    : [
+        "/",
+        "/catalog/",
+        "/adult/",
+        ...products.map(({ id }) => `/products/${id}/`),
+      ];
   const entries = routes.map(
     (path) => `<url><loc>${new URL(path, site)}</loc></url>`,
   );

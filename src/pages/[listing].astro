@@ -1,0 +1,20 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import Catalog from "../components/Catalog.astro";
+
+export function getStaticPaths() {
+  return ["catalog", "adult"].map((listing) => ({ params: { listing } }));
+}
+const adult = Astro.params.listing === "adult";
+const title = adult ? "Товары 18+" : "Каталог";
+---
+
+<BaseLayout title={title + " — Black Hall®"}>
+  <Header />
+  <main id="main" tabindex="-1">
+    <Catalog {title} {adult} />
+  </main>
+  <Footer />
+</BaseLayout>

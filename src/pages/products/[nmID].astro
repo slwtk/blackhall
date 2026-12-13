@@ -1,4 +1,5 @@
 ---
+import { displayName } from "../../data/display";
 import type { GetStaticPaths } from "astro";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import Header from "../../components/Header.astro";
@@ -7,7 +8,8 @@ import Photo from "../../components/Photo.astro";
 import ProductCard from "../../components/ProductCard.astro";
 import { productUrl, shopUrl } from "../../data/shop";
 import {
-  categoryId,
+  categoryPath,
+  catalogPath,
   products,
   productLabel,
   shopName,
@@ -20,7 +22,9 @@ export const getStaticPaths = (() =>
 const { product } = Astro.props;
 const { description, photos, category, brand } = product;
 const title = productLabel(product);
-const summary = [brand, category].filter((value) => value.trim()).join(" · ");
+const summary = [displayName(brand), category]
+  .filter((value) => value.trim())
+  .join(" · ");
 const characteristics = product.characteristics
   .map(({ name, values }) => ({
     name,
@@ -32,13 +36,14 @@ const related = products
     (item) =>
       category.trim() &&
       item.category === product.category &&
-      item.id !== product.id,
+      item.id !== product.id &&
+      catalogPath(item) === catalogPath(product),
   )
   .slice(0, 3);
 ---
 
 <BaseLayout
-  title={`${title} — Black Hall`}
+  title={`${title} — Black Hall®`}
   description={description.trim() ? description : undefined}
   image={photos[0]?.url}
   imageAlt={title}
@@ -46,11 +51,11 @@ const related = products
   <Header />
   <main id="main" class="page-width product-page" tabindex="-1">
     <nav class="breadcrumbs" aria-label="Путь к товару">
-      <a href="/#catalog">Каталог</a>
+      <a href={catalogPath(product)}>Каталог</a>
       {category.trim() && (
         <>
           <span aria-hidden="true">/</span>
-          <a href={`/#category-${categoryId(category)}`}>{category}</a>
+          <a href={categoryPath(product)}>{category}</a>
         </>
       )}
     </nav>
@@ -160,7 +165,7 @@ const related = products
       <section class="related" aria-labelledby="related-title">
         <div class="related-heading">
           <h2 id="related-title">Из этой коллекции</h2>
-          <a class="text-link" href={`/#category-${categoryId(category)}`}>
+          <a class="text-link" href={categoryPath(product)}>
             Вся категория
           </a>
         </div>
@@ -398,7 +403,7 @@ const related = products
   .product-grid > li {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 5;
+    grid-row: span 3;
     min-width: 0;
   }
   @media (min-width: 600px) {

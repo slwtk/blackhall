@@ -10,8 +10,8 @@ interface Props {
 }
 
 const {
-  title = "Black Hall — каталог товаров",
-  description = "Каталог Black Hall. Фотографии и характеристики товаров на Wildberries.",
+  title = "Black Hall® — каталог товаров",
+  description = "Каталог Black Hall®. Фотографии и характеристики товаров на Wildberries.",
   image,
   imageAlt,
 } = Astro.props;
@@ -27,10 +27,10 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="description" content={description} />
     {review && <meta name="robots" content="noindex, nofollow" />}
     <link rel="canonical" href={canonical} />
-    <meta name="theme-color" content="#faf8f4" />
+    <meta name="theme-color" content="#f8f7f4" />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ru_RU" />
-    <meta property="og:site_name" content="Black Hall" />
+    <meta property="og:site_name" content="Black Hall®" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />

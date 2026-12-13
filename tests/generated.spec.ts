@@ -1,5 +1,10 @@
 import { expect, test } from "./fixtures";
-import { products, productLabel } from "../src/data/products";
+import {
+  catalogPath,
+  products,
+  productLabel,
+  shopName,
+} from "../src/data/products";
 
 const first = products.at(0);
 const samples = new Set([
@@ -20,7 +25,7 @@ for (const product of samples) {
   }) => {
     const path = `/products/${product.id}/`;
     const title = productLabel(product);
-    await page.goto("/#catalog");
+    await page.goto(catalogPath(product));
     const link = page.locator(`a.card-link[href="${path}"]`);
     await expect(link).toHaveAccessibleName(
       product.photos.length ? title : `Фото пока нет ${title}`,
@@ -39,7 +44,7 @@ for (const product of samples) {
       await expect(page.locator(".gallery")).toHaveText("Фото пока нет");
     if (product.sellerName?.trim())
       await expect(page.locator(".product-intro")).toContainText(
-        product.sellerName,
+        shopName(product),
       );
     await expect(page.locator(".purchase-button")).toHaveAttribute(
       "href",

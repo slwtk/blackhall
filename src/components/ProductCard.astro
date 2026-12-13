@@ -1,7 +1,7 @@
 ---
 import type { Product } from "../data/catalog";
-import { productUrl } from "../data/shop";
-import { productLabel } from "../data/products";
+import { displayName } from "../data/display";
+import { productLabel, shopName } from "../data/products";
 import Photo from "./Photo.astro";
 interface Props {
   product: Product;
@@ -21,32 +21,16 @@ const heading = `product-${product.id}`;
     <h3 id={heading}>{label}</h3>
   </a>
   <p class="card-description">
-    {[product.brand, product.category]
+    {[displayName(product.brand), shopName(product)]
       .filter((value) => value.trim())
       .join(" · ")}
   </p>
-  <a
-    class="button details-link"
-    href={details}
-    aria-label={`Подробнее о товаре: ${label}`}
-  >
-    Подробнее о товаре
-  </a>
-  <a
-    class="text-link wb-button"
-    href={productUrl(product.id)}
-    target="_blank"
-    rel="noopener noreferrer"
-    aria-label={`Смотреть на Wildberries: ${label}`}
-  >
-    Смотреть на Wildberries
-  </a>
 </article>
 <style>
   .product-card {
     display: grid;
     grid-template-rows: subgrid;
-    grid-row: span 5;
+    grid-row: span 3;
     min-width: 0;
     padding-bottom: 32px;
   }
@@ -60,6 +44,7 @@ const heading = `product-${product.id}`;
     width: 100%;
     background: var(--color-surface);
     overflow: hidden;
+    border-radius: 10px;
     display: grid;
     place-items: center;
   }
@@ -69,10 +54,10 @@ const heading = `product-${product.id}`;
     object-fit: contain;
   }
   h3 {
-    font-family: var(--font-display);
-    font-size: clamp(1.9rem, 2.5vw, 2.35rem);
-    font-weight: 500;
-    line-height: 1.08;
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
     margin-top: 16px;
     padding-right: 8px;
     padding-bottom: 6px;
@@ -82,29 +67,5 @@ const heading = `product-${product.id}`;
     padding-top: 6px;
     padding-bottom: 12px;
     line-height: 1.6;
-  }
-  .details-link {
-    width: 100%;
-    align-self: end;
-    background: transparent;
-    color: var(--color-ink);
-    border: 1px solid var(--color-secondary);
-  }
-  .details-link:hover {
-    color: var(--color-paper);
-    background: var(--color-secondary);
-  }
-  .wb-button {
-    justify-content: center;
-    margin-top: 6px;
-    align-self: end;
-  }
-  @media (hover: hover) {
-    .card-link:hover {
-      text-decoration: none;
-    }
-    .card-link:hover h3 {
-      color: var(--color-secondary);
-    }
   }
 </style>
