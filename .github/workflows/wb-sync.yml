@@ -22,7 +22,12 @@ jobs:
       - run: npm ci
       - run: npm run sync:wb
         env:
-          WB_CONTENT_TOKEN: ${{ secrets.WB_CONTENT_TOKEN }}
+          WB_BABY_HALL_SID: ${{ vars.WB_BABY_HALL_SID }}
+          WB_BABY_HALL_TOKEN: ${{ secrets.WB_BABY_HALL_TOKEN }}
+          # Optional storefront link. An unset variable resolves to an empty string.
+          WB_FIRE_DESIRE_SELLER_ID: ${{ vars.WB_FIRE_DESIRE_SELLER_ID }}
+          WB_FIRE_DESIRE_SID: ${{ vars.WB_FIRE_DESIRE_SID }}
+          WB_FIRE_DESIRE_TOKEN: ${{ secrets.WB_FIRE_DESIRE_TOKEN }}
       - run: npm run build
         env:
           BLACKHALL_MODE: production

@@ -1,5 +1,5 @@
 ---
-import { shopUrl } from "../data/shop";
+import { shops } from "../data/products";
 const home = Astro.url.pathname === "/" ? "" : "/";
 ---
 
@@ -11,9 +11,9 @@ const home = Astro.url.pathname === "/" ? "" : "/";
     <nav aria-label="Навигация в подвале">
       <a href={`${home}#catalog`}>Каталог</a>
       <a href={`${home}#about`}>О каталоге</a>
-      <a href={shopUrl} target="_blank" rel="noopener noreferrer">
-        Wildberries
-      </a>
+      {shops.size > 0 && (
+        <a href={`${home}#sellers`}>Магазины на Wildberries</a>
+      )}
     </nav>
   </div>
 </footer>

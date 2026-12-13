@@ -1,6 +1,6 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
-import { categoryId, products } from "../src/data/products";
+import { categoryId, products, productLabel } from "../src/data/products";
 
 const product =
   products.find(({ photos }) => photos.length > 1) ?? products.at(0);
@@ -25,17 +25,23 @@ for (const width of [390, 1440]) {
     await page.locator(`a.card-link[href="${pagePath}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${pagePath}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      product.title,
+      productLabel(product),
     );
-    if (product.description)
+    if (product.description.trim())
       await expect(page.locator(".description")).toHaveText(
         product.description,
       );
+    const fields = product.characteristics
+      .map((field) => ({
+        ...field,
+        values: field.values.filter((value) => String(value).trim()),
+      }))
+      .filter((field) => field.name.trim() && field.values.length);
     await expect(page.locator(".product-info dt")).toHaveText(
-      product.characteristics.map((field) => field.name),
+      fields.map((field) => field.name),
     );
     await expect(page.locator(".product-info dd")).toHaveText(
-      product.characteristics.map((field) => field.values.join(", ")),
+      fields.map((field) => field.values.join(", ")),
     );
     if (product.photos.length)
       await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
@@ -94,6 +100,14 @@ for (const width of [390, 1440]) {
     await expect(popup).toHaveURL(externalProduct);
     await popup.close();
     const category = product.category;
+    if (!category.trim()) {
+      await page
+        .getByRole("navigation", { name: "Путь к товару" })
+        .getByRole("link", { name: "Каталог" })
+        .click();
+      await expect(page).toHaveURL(/\/#catalog$/);
+      return;
+    }
     await page
       .getByRole("navigation", { name: "Путь к товару" })
       .getByRole("link", { name: category })
@@ -107,20 +121,15 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("all selected catalogue photos and gallery anchors work without JavaScript", async ({
-  browser,
-  baseURL,
-}) => {
-  if (!product || !pagePath || product.photos.length < 2) {
-    test.skip(true, "No product with a gallery");
-    return;
-  }
-  const context = await browser.newContext({
-    baseURL,
-    javaScriptEnabled: false,
-  });
-  try {
-    const page = await context.newPage();
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("all selected catalogue photos and gallery anchors work without JavaScript", async ({
+    page,
+  }) => {
+    if (!product || !pagePath || product.photos.length < 2) {
+      test.skip(true, "No product with a gallery");
+      return;
+    }
     await page.goto(pagePath);
     await expect(page.locator("figure:visible")).toHaveCount(
       product.photos.length,
@@ -128,9 +137,7 @@ test("all selected catalogue photos and gallery anchors work without JavaScript"
     await page.getByRole("link", { name: /Фото 2:/ }).click();
     await expect(page).toHaveURL(/#photo-2$/);
     await expect(page.locator("#photo-2")).toBeInViewport();
-  } finally {
-    await context.close();
-  }
+  });
 });
 
 for (const width of [390, 1440]) {
