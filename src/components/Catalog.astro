@@ -1,6 +1,6 @@
 ---
+import type { Product } from "../data/catalog";
 import {
-  listings,
   shopName,
   categoryId,
   brandKey,
@@ -8,14 +8,15 @@ import {
   productLabel,
 } from "../data/products";
 import { directionOf, directions } from "../data/directions";
-import { displayName } from "../data/display";
+import { displayName, countLabel } from "../data/display";
+import CatalogFilters from "./CatalogFilters.astro";
 import ProductCard from "./ProductCard.astro";
 interface Props {
   title: string;
   adult: boolean;
+  products: Product[];
 }
-const { title, adult } = Astro.props;
-const products = listings[adult ? "/adult/" : "/catalog/"] ?? [];
+const { title, adult, products } = Astro.props;
 const categories = [
   ...new Set(products.map((p) => p.category).filter((name) => name.trim())),
 ];
@@ -28,148 +29,236 @@ const seen = new Set<string>();
   tabindex="-1"
   aria-labelledby="catalog-title"
 >
-  <div class="catalog-heading">
-    <h1 id="catalog-title">{title}</h1>
-    <a class="text-link" href={adult ? "/catalog/" : "/adult/"}>
+  <div class="trail">
+    <nav aria-label="Хлебные крошки">
+      <a href="/">Главная</a> <span aria-hidden="true">/</span> {title}
+    </nav>
+    <a href={adult ? "/catalog/" : "/adult/"}>
       {adult ? "Общий каталог" : "Товары 18+"}
     </a>
-    {categories.length > 0 && (
-      <nav class="filters" aria-label="Категории каталога">
-        <a href="#catalog" data-category="all">
-          Все
-        </a>
-        {categories.map((name) => (
-          <a
-            href={"#category-" + categoryId(name)}
-            data-category={categoryId(name)}
-          >
-            {name}
-          </a>
-        ))}
-      </nav>
-    )}
   </div>
-  <p role="status" data-catalog-status></p>
+  <h1 id="catalog-title" tabindex="-1">
+    {title}
+  </h1>
   {products.length ? (
-    <ul class="product-grid">
-      {products.map((product) => {
-        const direction = directionOf(product);
-        const keys = [
-          ["direction-" + direction, directions[direction]],
-          ["brand-" + brandKey(product.brand), displayName(product.brand)],
-          ["store-" + storeKey(product), shopName(product)],
-          ["category-" + categoryId(product.category), product.category],
-        ];
-        return (
-          <li
-            data-keys={keys.map(([key]) => key).join(" ")}
-            data-search={[
-              product.id,
-              productLabel(product),
-              product.brand,
-              displayName(product.brand),
-            ]
-              .join(" ")
-              .toLowerCase()}
+    <>
+      <div class="bar">
+        <p role="status" aria-atomic="true">
+          {countLabel(products.length)}
+        </p>
+        <button
+          type="button"
+          class="toggle"
+          aria-controls="filters"
+          aria-expanded="false"
+        >
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
           >
-            {keys.map(([key, label]) => {
-              if (seen.has(key)) return null;
-              seen.add(key);
+            <path d="M1 6h4m4 0h10M1 14h10m4 0h4" />
+            <circle cx="7" cy="6" r="2" />
+            <circle cx="13" cy="14" r="2" />
+          </svg>
+          Фильтры
+        </button>
+        <label class="sort">
+          <span>Сортировка</span>
+          <select aria-label="Сортировка">
+            <option value="">По умолчанию</option>
+            <option value="name-asc">Название А–Я</option>
+            <option value="name-desc">Название Я–А</option>
+          </select>
+        </label>
+      </div>
+      <div class="active" aria-label="Выбранные фильтры" role="group" hidden>
+        <button type="button" data-reset>
+          Сбросить всё
+        </button>
+      </div>
+      <div class="layout">
+        <CatalogFilters {products} />
+        <div class="results">
+          {categories.length > 0 && (
+            <nav class="fallback" aria-label="Категории каталога">
+              {categories.map((name) => (
+                <a href={"#category-" + categoryId(name)}>{name}</a>
+              ))}
+            </nav>
+          )}
+          <div class="empty" hidden data-empty>
+            <h2>Ничего не найдено</h2>
+            <p>Попробуйте другой запрос или измените фильтры.</p>
+            <button class="button" data-reset>
+              Сбросить фильтры
+            </button>
+          </div>
+          <ul class="product-grid">
+            {products.map((product) => {
+              const direction = directionOf(product);
+              const anchors = [
+                ["direction", direction, directions[direction]],
+                ["brand", brandKey(product.brand), displayName(product.brand)],
+                ["store", storeKey(product), shopName(product)],
+                ["category", categoryId(product.category), product.category],
+              ];
               return (
-                <span
-                  class="anchor"
-                  aria-hidden="true"
-                  id={key}
-                  data-label={label}
-                />
+                <li
+                  data-id={product.id}
+                  data-title={productLabel(product)}
+                  data-category={product.category}
+                  data-brand={product.brand}
+                  data-store={storeKey(product)}
+                  data-direction={direction}
+                >
+                  {anchors.map(([group, key, label]) => {
+                    const id = group + "-" + key;
+                    if (seen.has(id) || !label.trim()) return null;
+                    seen.add(id);
+                    return (
+                      <span
+                        class="anchor"
+                        aria-hidden="true"
+                        id={id}
+                        data-group={group}
+                        data-label={label}
+                      />
+                    );
+                  })}
+                  <ProductCard {product} />
+                </li>
               );
             })}
-            <ProductCard {product} />
-          </li>
-        );
-      })}
-    </ul>
+          </ul>
+          <nav class="pagination" aria-label="Страницы каталога" hidden></nav>
+        </div>
+      </div>
+    </>
   ) : (
     <p class="empty">В каталоге пока нет товаров.</p>
   )}
 </section>
 <script>
-  const catalog = document.querySelector("#catalog")!;
-  const cards = [...catalog.querySelectorAll<HTMLElement>("[data-keys]")];
-  const filters = [
-    ...catalog.querySelectorAll<HTMLAnchorElement>("[data-category]"),
-  ];
-  const status = catalog.querySelector<HTMLElement>("[data-catalog-status]")!;
-  const input = document.querySelector<HTMLInputElement>('input[name="q"]')!;
-  function updateFilter() {
-    const key = location.hash.slice(1);
-    const anchor = document.getElementById(key);
-    const label = anchor?.dataset.label;
-    const query =
-      location.hash && location.hash !== "#main"
-        ? ""
-        : (new URLSearchParams(location.search).get("q")?.trim() ?? "");
-    input.value = query;
-    let count = 0;
-    for (const card of cards) {
-      card.hidden = label
-        ? !card.dataset.keys!.split(" ").includes(key)
-        : !card.dataset.search!.includes(query.toLowerCase());
-      if (!card.hidden) count++;
-    }
-    for (const filter of filters) {
-      if (
-        filter.hash === location.hash ||
-        (!label && !query && filter.hash === "#catalog")
-      )
-        filter.setAttribute("aria-current", "true");
-      else filter.removeAttribute("aria-current");
-    }
-    status.textContent =
-      label || query
-        ? (label || "Поиск: " + query) + ". Товаров: " + count
-        : "";
-  }
-  updateFilter();
-  window.addEventListener("hashchange", updateFilter);
+  import { initCatalog } from "../scripts/catalog";
+  const catalog = document.querySelector<HTMLElement>("#catalog");
+  if (catalog?.querySelector(".product-grid")) initCatalog(catalog);
 </script>
 <style>
-  .anchor {
-    position: absolute;
-    top: 0;
-  }
-  h1 {
-    font-size: clamp(2.6rem, 5vw, 4rem);
-  }
   .catalog {
-    padding-block: var(--section-space);
+    padding-block: 16px var(--section-space);
   }
-  .catalog-heading {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 18px 24px;
-    margin-bottom: 26px;
-  }
-  .filters {
+  .trail,
+  .bar,
+  .sort,
+  .toggle,
+  .active:not([hidden]),
+  .pagination:not([hidden]) {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
   }
-  .filters a {
-    min-height: 44px;
+  .trail {
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--color-muted);
+    font-size: 0.82rem;
+  }
+  .trail span {
+    margin-inline: 6px;
+  }
+  .trail a {
     display: inline-flex;
     align-items: center;
-    padding: 6px 13px;
-    border: 1px solid var(--color-rule);
-    font-size: 0.875rem;
+    min-height: 44px;
   }
-  .filters [aria-current] {
-    background: var(--color-ink);
-    color: var(--color-paper);
-    border-color: var(--color-ink);
+  .trail > a {
+    font-weight: 650;
+  }
+  h1 {
+    font-size: clamp(2.6rem, 4.3vw, 4rem);
+    font-weight: 600;
+    margin: 8px 0 14px;
+  }
+  .bar {
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+    justify-content: space-between;
+  }
+  .bar p {
+    width: 100%;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  .sort,
+  .toggle {
+    gap: 8px;
+    font-size: 0.875rem;
+    font-weight: 650;
+  }
+  .sort span {
+    display: none;
+  }
+  .toggle,
+  select {
+    border: 1px solid var(--color-rule);
+    border-radius: 8px;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  select {
+    background: var(--color-surface);
+    max-width: 100%;
+  }
+  .active:not([hidden]) {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+  .active :global(button) {
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 600;
+    min-height: 36px;
+    padding: 6px 12px;
+    max-width: 100%;
+    border-radius: 24px;
+  }
+  .active [data-reset] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .active :global([data-chip]) {
+    background: #ede7df;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .active :global([data-chip]):after {
+    content: "×";
+    font-size: 1.15rem;
+    line-height: 1;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .layout :global(#filters),
+  .fallback,
+  .anchor {
+    display: none;
+  }
+  .layout.open :global(#filters) {
+    display: block;
   }
   .product-grid {
     list-style: none;
@@ -177,25 +266,112 @@ const seen = new Set<string>();
     margin: 0;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 24px;
+    gap: 26px 14px;
   }
   .product-grid > li {
-    display: grid;
-    grid-template-rows: subgrid;
     position: relative;
-    grid-row: span 3;
     min-width: 0;
   }
-  .product-grid > li[hidden] {
-    display: none;
+  @media (scripting: enabled) {
+    .product-grid:not(.ready) {
+      min-height: 75vh;
+    }
+    .product-grid:not(.ready) > li {
+      display: none;
+    }
   }
   .empty {
-    margin-top: 12px;
+    text-align: center;
+    padding: 56px 10px;
   }
-
-  @media (min-width: 1024px) {
+  .empty h2 {
+    font-size: clamp(2rem, 4vw, 3rem);
+  }
+  .empty p {
+    margin-block: 14px 22px;
+  }
+  .pagination:not([hidden]) {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-top: 40px;
+  }
+  .pagination :global(a) {
+    display: grid;
+    place-items: center;
+    min-width: 40px;
+    height: 44px;
+    border-radius: 8px;
+    font-size: 0.94rem;
+    font-weight: 600;
+  }
+  .pagination :global(a:hover) {
+    background: #efeae4;
+    text-decoration: none;
+  }
+  .pagination :global(a[aria-current]) {
+    background: var(--color-ink);
+    color: white;
+  }
+  @media (min-width: 650px) {
     .product-grid {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px 20px;
+    }
+    .bar p {
+      width: auto;
+      margin-right: auto;
+    }
+    .sort span {
+      display: inline;
+    }
+  }
+  @media (min-width: 1024px) {
+    .layout {
+      grid-template-columns: clamp(195px, 17vw, 255px) minmax(0, 1fr);
+      gap: clamp(24px, 3vw, 50px);
+    }
+    .layout :global(#filters) {
+      display: block;
+    }
+    .toggle {
+      display: none;
+    }
+    .product-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    h1 {
+      margin-top: 12px;
+    }
+    .bar {
+      margin-bottom: 26px;
+    }
+  }
+  @media (min-width: 1600px) {
+    .product-grid {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  @media (scripting: none) {
+    .layout :global(#filters),
+    .sort,
+    .toggle {
+      display: none;
+    }
+    .layout {
+      display: block;
+    }
+    .fallback {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      margin-bottom: 24px;
+      text-decoration: underline;
+    }
+    .anchor {
+      display: block;
+      position: absolute;
+      top: 0;
     }
   }
 </style>

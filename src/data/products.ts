@@ -58,7 +58,37 @@ export function categoryPath(product: Product) {
   return catalogPath(product) + "#category-" + categoryId(product.category);
 }
 
+// Take one entry from each nonempty queue per round, preserving source order.
+function interleave<T>(queues: T[][]) {
+  const result: T[] = [];
+  for (let i = 0; queues.length; i++) {
+    for (const queue of queues) result.push(queue[i]);
+    queues = queues.filter((queue) => queue.length > i + 1);
+  }
+  return result;
+}
+
+export function catalogOrder(items: readonly Product[]) {
+  // Alternate sellers when ordering brand queues, then rotate categories
+  // within each queue. A brand sold by two stores gets two separate turns.
+  const stores = Map.groupBy(items, storeKey);
+  const brands = interleave(
+    Array.from(stores.values(), (store) =>
+      Array.from(Map.groupBy(store, (item) => item.brand).values()),
+    ),
+  );
+  return interleave(
+    brands.map((brand) =>
+      interleave(
+        Array.from(Map.groupBy(brand, (item) => item.category).values()),
+      ),
+    ),
+  );
+}
+
 export const listings = Object.groupBy(products, catalogPath);
+if (listings["/catalog/"])
+  listings["/catalog/"] = catalogOrder(listings["/catalog/"]);
 
 export function selectionLink(items: Product[], fragment: string) {
   return (

@@ -29,15 +29,16 @@ const heading = `product-${product.id}`;
 <style>
   .product-card {
     display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 3;
     min-width: 0;
+    align-content: start;
+  }
+  :global(.related) .product-card {
+    grid-row: span 3;
     padding-bottom: 32px;
   }
   .card-link {
     display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 2;
+    align-content: start;
   }
   .card-photo {
     aspect-ratio: 3 / 4;
@@ -55,17 +56,19 @@ const heading = `product-${product.id}`;
   }
   h3 {
     font-family: var(--font-sans);
-    font-size: 1rem;
+    font-size: clamp(0.88rem, 1.12vw, 1rem);
     font-weight: 700;
     line-height: 1.4;
-    margin-top: 16px;
-    padding-right: 8px;
-    padding-bottom: 6px;
+    margin-top: 12px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
   }
   .card-description {
     color: var(--color-muted);
-    padding-top: 6px;
-    padding-bottom: 12px;
-    line-height: 1.6;
+    margin-top: 6px;
+    font-size: 0.82rem;
+    line-height: 1.45;
   }
 </style>

@@ -1,11 +1,6 @@
 import { expect, test } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
-import {
-  categoryId,
-  catalogPath,
-  products,
-  productLabel,
-} from "../src/data/products";
+import { catalogPath, products, productLabel } from "../src/data/products";
 
 const product =
   products.find(({ photos }) => photos.length > 1) ?? products.at(0);
@@ -26,7 +21,7 @@ for (const width of [390, 1440]) {
     page.on("response", (response) => {
       if (response.status() >= 400) failures.push(response.url());
     });
-    await page.goto(catalogPath(product));
+    await page.goto(catalogPath(product) + "?q=" + product.id);
     await page.locator(`a.card-link[href="${pagePath}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${pagePath}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -118,14 +113,19 @@ for (const width of [390, 1440]) {
       .getByRole("link", { name: category })
       .click();
     await expect(page).toHaveURL(
-      new RegExp(`/#category-${categoryId(category)}$`),
+      (url) =>
+        url.pathname === catalogPath(product) &&
+        url.searchParams.get("category") === category,
     );
     await expect(page.getByRole("article")).toHaveCount(
-      products.filter(
-        (item) =>
-          item.category === category &&
-          catalogPath(item) === catalogPath(product),
-      ).length,
+      Math.min(
+        24,
+        products.filter(
+          (item) =>
+            item.category === category &&
+            catalogPath(item) === catalogPath(product),
+        ).length,
+      ),
     );
   });
 }

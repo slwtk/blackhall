@@ -80,10 +80,20 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   const banner = `/images/editorial/stores/${another.sellerSid}.webp`;
   assert.ok(!(await page("index.html")).includes(banner));
   await cp("public/images/editorial/home.webp", join(root, "public", banner));
-  await build([item, another]);
+  // One brand across two sellers and a restricted item in an otherwise general category.
+  const shared = { ...another, id: 103, brand: item.brand };
+  const restricted = { ...item, id: 104, title: "Товар 18+" };
+  await build([item, another, shared, restricted]);
   const catalogue = await page("catalog/index.html");
   const home = await page("index.html");
   assert.ok(home.includes(banner));
+  const adult = await page("adult/index.html");
+  assert.ok(adult.includes("/products/104/"));
+  assert.ok(!adult.includes("/products/101/"));
+  assert.ok(!catalogue.includes("/products/104/"));
+  assert.ok(catalogue.includes("/products/103/"));
+  assert.equal((catalogue.match(/name="brand"/g) ?? []).length, 2);
+  assert.equal((catalogue.match(/name="store"/g) ?? []).length, 2);
   await rm(join(root, "public", banner));
   for (const value of [
     item.brand,
@@ -114,6 +124,11 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
     },
   ]);
   assert.ok(!(await page("index.html")).includes(banner));
+  assert.match(await page("adult/index.html"), /В каталоге пока нет товаров/);
+  assert.doesNotMatch(
+    await page("catalog/index.html"),
+    /Тестовый бренд|products\/103\//,
+  );
   assert.match(await page("products/102/index.html"), /Изменённый текст/);
   assert.match(await page("catalog/index.html"), /Обновлённое название/);
   assert.doesNotMatch(

@@ -1,0 +1,186 @@
+---
+import type { Product } from "../data/catalog";
+import { shopName, storeKey } from "../data/products";
+import { displayName } from "../data/display";
+interface Props {
+  products: Product[];
+}
+const { products } = Astro.props;
+const groups = [
+  {
+    key: "category",
+    name: "Категории",
+    values: Object.groupBy(products, (p) => p.category),
+  },
+  {
+    key: "brand",
+    name: "Бренды",
+    values: Object.groupBy(products, (p) => p.brand),
+  },
+  {
+    key: "store",
+    name: "Магазины",
+    values: Object.groupBy(products, storeKey),
+  },
+];
+---
+
+<form id="filters" aria-label="Фильтры каталога">
+  <div class="groups">
+    {groups.map(({ key, name, values }) => {
+      const options = Object.entries(values)
+        .filter(([value]) => value.trim())
+        .map(([value, items]) => ({
+          value,
+          label: key === "store" ? shopName(items![0]) : displayName(value),
+          count: items!.length,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, "ru"));
+      if (!options.length) return null;
+      return (
+        <details open>
+          <summary>{name}</summary>
+          <div role="group" aria-label={name}>
+            {options.map(({ value, label, count }) => (
+              <label>
+                <input
+                  type="checkbox"
+                  name={key}
+                  value={value}
+                  data-label={label}
+                />
+                <span>{label}</span>
+                <small aria-hidden="true">{count}</small>
+              </label>
+            ))}
+            {options.length > 6 && (
+              <button type="button" class="more" aria-expanded="false">
+                Показать ещё
+              </button>
+            )}
+          </div>
+        </details>
+      );
+    })}
+  </div>
+  <div class="actions">
+    <button class="reset" type="button" data-reset>
+      Сбросить
+    </button>
+    <button class="button" type="button" data-apply>
+      Показать товары
+    </button>
+  </div>
+</form>
+<style>
+  form {
+    border-top: 1px solid var(--color-rule);
+    min-width: 0;
+  }
+  details {
+    padding: 10px 0 16px;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 1.04rem;
+    font-weight: 750;
+    min-height: 44px;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(45deg);
+    margin-right: 5px;
+  }
+  details[open] summary:after {
+    transform: rotate(225deg);
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 0.925rem;
+    line-height: 1.35;
+    min-height: 44px;
+    padding-block: 6px;
+  }
+  label:has(:checked) {
+    font-weight: 700;
+  }
+  input {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    accent-color: var(--color-ink);
+    cursor: pointer;
+  }
+  small {
+    margin-left: auto;
+    color: var(--color-muted);
+    font-size: 0.82rem;
+  }
+  [role="group"]:not(.expanded) label:nth-of-type(n + 7):not(:has(:checked)) {
+    display: none;
+  }
+  button {
+    cursor: pointer;
+    min-height: 44px;
+    font-size: 0.9rem;
+    font-weight: 650;
+  }
+  .more {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    color: var(--color-secondary);
+  }
+  .reset,
+  .button {
+    width: 100%;
+    margin-top: 14px;
+  }
+  @media (max-width: 1023px) {
+    .groups {
+      max-height: 50dvh;
+      overflow-y: auto;
+      padding: 0 6px;
+      border-bottom: 1px solid var(--color-rule);
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 2fr 3fr;
+      gap: 10px;
+    }
+    .actions button {
+      padding: 8px;
+      font-size: 0.86rem;
+      line-height: 1.3;
+    }
+  }
+
+  .reset {
+    border: 1px solid var(--color-rule);
+    border-radius: 8px;
+  }
+  .reset:hover {
+    border-color: var(--color-ink);
+  }
+  @media (min-width: 1024px) {
+    label {
+      min-height: 36px;
+    }
+    .button {
+      display: none;
+    }
+  }
+</style>

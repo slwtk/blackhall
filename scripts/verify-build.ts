@@ -10,6 +10,7 @@ import {
   listings,
   catalogPath,
   categoryId,
+  storeKey,
   productLabel,
   shopName,
   shops,
@@ -210,14 +211,21 @@ for (const path of ["/catalog/", "/adult/"] as const) {
     ...new Set(items.map((item) => item.category).filter((c) => c.trim())),
   ];
   assert.deepEqual(
-    attributes(page, ".filters a"),
+    attributes(page, ".fallback a"),
     categories.length
-      ? [
-          "#catalog",
-          ...categories.map((name) => "#category-" + categoryId(name)),
-        ]
+      ? [...categories.map((name) => "#category-" + categoryId(name))]
       : [],
   );
+  for (const [key, expected] of [
+    ["category", categories],
+    ["brand", items.map((item) => item.brand).filter((name) => name.trim())],
+    ["store", items.map(storeKey)],
+  ] as const) {
+    assert.deepEqual(
+      attributes(page, `#filters input[name="${key}"]`, "value").sort(),
+      [...new Set(expected)].sort(),
+    );
+  }
   const cards = page.querySelectorAll("#catalog article");
   assert.equal(cards.length, items.length);
   items.forEach((product, i) => checkCard(cards[i], product));
