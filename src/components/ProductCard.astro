@@ -1,34 +1,34 @@
 ---
 import type { Product } from "../data/catalog";
 import { productUrl } from "../data/shop";
+import { productLabel } from "../data/products";
 import Photo from "./Photo.astro";
 interface Props {
   product: Product;
 }
 const { product } = Astro.props;
+const label = productLabel(product);
 const image = product.photos[0];
 const details = `/products/${product.id}/`;
 const heading = `product-${product.id}`;
 ---
 
 <article class="product-card" aria-labelledby={heading}>
-  <a class="card-link" href={details} aria-labelledby={heading}>
+  <a class="card-link" href={details}>
     <div class="card-photo">
-      {image ? (
-        <Photo src={image.url} alt={product.title} />
-      ) : (
-        <p>Фото пока нет</p>
-      )}
+      {image ? <Photo src={image.url} alt="" /> : <p>Фото пока нет</p>}
     </div>
-    <h3 id={heading}>{product.title}</h3>
+    <h3 id={heading}>{label}</h3>
   </a>
   <p class="card-description">
-    {[product.brand, product.category].filter(Boolean).join(" · ")}
+    {[product.brand, product.category]
+      .filter((value) => value.trim())
+      .join(" · ")}
   </p>
   <a
     class="button details-link"
     href={details}
-    aria-label={`Подробнее о товаре: ${product.title}`}
+    aria-label={`Подробнее о товаре: ${label}`}
   >
     Подробнее о товаре
   </a>
@@ -37,7 +37,7 @@ const heading = `product-${product.id}`;
     href={productUrl(product.id)}
     target="_blank"
     rel="noopener noreferrer"
-    aria-label={`Смотреть на Wildberries: ${product.title}`}
+    aria-label={`Смотреть на Wildberries: ${label}`}
   >
     Смотреть на Wildberries
   </a>

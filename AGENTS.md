@@ -46,7 +46,7 @@ Do not consider UI work complete based solely on source code inspection.
 ## Security
 
 - Never commit secrets or API tokens.
-- Keep `WB_CONTENT_TOKEN` in the sync environment. Project only public fields into the catalogue. Never publish raw API responses or private seller fields.
+- Keep each seller’s Wildberries token in the sync environment. Project only public fields into the catalogue. Never publish raw API responses or private seller fields.
 - Use official documented APIs.
 - Do not deploy or push changes without explicit approval.
 - Do not modify files unrelated to the project.

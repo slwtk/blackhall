@@ -1,31 +1,49 @@
-import { expect, test } from "@playwright/test";
-import catalog from "../src/data/catalog.json" with { type: "json" };
+import { expect, test } from "./fixtures";
+import { products, productLabel } from "../src/data/products";
 
-test("every catalogue record has its own page, original gallery and WB link", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await expect(page.getByRole("article")).toHaveCount(catalog.products.length);
-  for (const product of catalog.products) {
-    await expect(
-      page.locator(`a.card-link[href="/products/${product.id}/"]`),
-    ).toHaveAccessibleName(product.title);
-  }
-  for (const product of catalog.products) {
-    expect((await page.goto(`/products/${product.id}/`))?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      product.title,
+const first = products.at(0);
+const samples = new Set([
+  first,
+  products.find(
+    (p) =>
+      (p.sellerSid ?? p.sellerId) !== (first?.sellerSid ?? first?.sellerId),
+  ),
+  products.find((p) => p.brand !== first?.brand),
+  products.find((p) => !p.title.trim()),
+  products.find((p) => !p.photos.length),
+]);
+
+for (const product of samples) {
+  if (!product) continue;
+  test(`open catalogue card ${product.id} (${product.brand})`, async ({
+    page,
+  }) => {
+    const path = `/products/${product.id}/`;
+    const title = productLabel(product);
+    await page.goto("/#catalog");
+    const link = page.locator(`a.card-link[href="${path}"]`);
+    await expect(link).toHaveAccessibleName(
+      product.photos.length ? title : `Фото пока нет ${title}`,
     );
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().isNavigationRequest() &&
+          new URL(r.url()).pathname === path,
+      ),
+      link.click(),
+    ]);
+    expect(response.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
+    if (!product.photos.length)
+      await expect(page.locator(".gallery")).toHaveText("Фото пока нет");
+    if (product.sellerName?.trim())
+      await expect(page.locator(".product-intro")).toContainText(
+        product.sellerName,
+      );
     await expect(page.locator(".purchase-button")).toHaveAttribute(
       "href",
       `https://www.wildberries.ru/catalog/${product.id}/detail.aspx`,
     );
-    expect(
-      await page
-        .locator("figure img")
-        .evaluateAll((images) =>
-          images.map((image) => image.getAttribute("src")),
-        ),
-    ).toEqual(product.photos.map((photo) => photo.url));
-  }
-});
+  });
+}

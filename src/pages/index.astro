@@ -4,7 +4,15 @@ import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import Photo from "../components/Photo.astro";
 import Catalog from "../components/Catalog.astro";
-import { brands, categories, categoryId, products } from "../data/products";
+import {
+  brands,
+  categories,
+  categoryId,
+  products,
+  productLabel,
+  shops,
+  shopName,
+} from "../data/products";
 import { shopUrl } from "../data/shop";
 
 const hero = products.find((product) => product.photos.length);
@@ -16,7 +24,7 @@ const collections = categories.map((name) => ({
 }));
 ---
 
-<BaseLayout image={hero?.photos[0]?.url} imageAlt={hero?.title}>
+<BaseLayout image={hero?.photos[0]?.url} imageAlt={hero && productLabel(hero)}>
   <Header />
   <main id="main" tabindex="-1">
     <section
@@ -31,7 +39,7 @@ const collections = categories.map((name) => ({
           Тёплые детали.
         </h1>
         <p class="hero-description">
-          Товары из каталога Black Hall на Wildberries.
+          Фотографии и характеристики товаров с Wildberries.
         </p>
         <a class="button" href="#catalog">
           Смотреть каталог
@@ -41,7 +49,7 @@ const collections = categories.map((name) => ({
         <div class="hero-photo">
           <Photo
             src={hero.photos[0].url}
-            alt={hero.title}
+            alt={productLabel(hero)}
 
             eager
           />
@@ -86,17 +94,34 @@ const collections = categories.map((name) => ({
             характеристики.
           </p>
         </div>
-        <div class="trust" aria-labelledby="trust-title">
-          <h3 id="trust-title">Black Hall на Wildberries</h3>
-          <a
-            class="text-link"
-            href={shopUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+        {shops.size > 0 && (
+          <section
+            class="trust"
+            id="sellers"
+            tabindex="-1"
+            aria-labelledby="trust-title"
           >
-            Страница магазина на Wildberries
-          </a>
-        </div>
+            <h3 id="trust-title">Магазины на Wildberries</h3>
+            <ul>
+              {Array.from(shops.values(), (shop) => (
+                <li>
+                  {shop.sellerId ? (
+                    <a
+                      class="text-link"
+                      href={shopUrl(shop.sellerId)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {shopName(shop)}
+                    </a>
+                  ) : (
+                    shopName(shop)
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     </section>
 
@@ -113,13 +138,8 @@ const collections = categories.map((name) => ({
           наличие и условия доставки.
         </p>
       </div>
-      <a
-        class="button"
-        href={shopUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Перейти в магазин
+      <a class="button" href="#catalog">
+        Выбрать товар
       </a>
     </section>
   </main>
@@ -227,8 +247,10 @@ const collections = categories.map((name) => ({
     font-size: 0.9375rem;
     font-weight: 750;
   }
-  .trust .text-link {
-    margin-top: 12px;
+  .trust ul {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
   }
   .purchase {
     display: flex;

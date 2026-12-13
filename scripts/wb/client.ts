@@ -1,12 +1,15 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import {
-  catalogSchema,
-  photoUrl,
-  publicId,
-  type Product,
-} from "../../src/data/catalog.ts";
+import { photoUrl, publicId, type Product } from "../../src/data/catalog.ts";
+import type { Seller } from "./sellers.ts";
 
+const sellerInfoEndpoint =
+  "https://common-api.wildberries.ru/api/v1/seller-info";
+const sellerInfo = z.object({
+  sid: z.uuid().toLowerCase(),
+  tradeMark: z.string().nullish(),
+  name: z.string().nullish(),
+});
 const endpoint = "https://content-api.wildberries.ru/content/v2/get/cards/list";
 const limit = 100;
 const intervalMs = 600;
@@ -15,8 +18,8 @@ const maxWaitMs = 60000;
 const card = z.object({
   nmID: publicId,
   brand: z.string(),
-  subjectName: z.string().regex(/\S/),
-  title: z.string().regex(/\S/),
+  subjectName: z.string(),
+  title: z.string(),
   description: z.string().nullish(),
   characteristics: z
     .array(
@@ -53,10 +56,16 @@ const pageSchema = z.object({
   }),
 });
 
-function toProduct(input: z.infer<typeof card>, sellerId: number): Product {
+function toProduct(
+  input: z.infer<typeof card>,
+  seller: Seller,
+  sellerName: string | null | undefined,
+): Product {
   return {
     id: input.nmID,
-    sellerId,
+    ...(seller.sellerId ? { sellerId: seller.sellerId } : {}),
+    sellerSid: seller.sid,
+    ...(sellerName != null ? { sellerName } : {}),
     category: input.subjectName,
     brand: input.brand,
     title: input.title,
@@ -96,73 +105,175 @@ function retryDelay(headers: Headers) {
   );
 }
 
+export interface RequestOptions {
+  send?: typeof fetch;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+function fieldAt(input: unknown, path: PropertyKey[]): unknown {
+  let value = input;
+  for (const key of path) {
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, key))
+      return undefined;
+    value = (value as Record<PropertyKey, unknown>)[key];
+  }
+  return value;
+}
+
+function validationDetail(issue: z.core.$ZodIssue, input: unknown) {
+  let path = issue.path;
+  // A union may fail inside an array element. Report that element's alternatives.
+  while (issue.code === "invalid_union") {
+    const nested = issue.errors.flat().find((error) => error.path.length);
+    if (!nested) break;
+    path = [...path, ...nested.path];
+    issue = nested;
+  }
+  let expected: string;
+  switch (issue.code) {
+    case "invalid_type":
+      expected = issue.expected;
+      break;
+    case "invalid_union":
+      expected = issue.errors
+        .flat()
+        .map((error) =>
+          error.code === "invalid_type" ? error.expected : error.code,
+        )
+        .join(" | ");
+      break;
+    case "invalid_format":
+      expected = `string (${issue.pattern ?? issue.format})`;
+      break;
+    case "too_small":
+      expected = `${issue.origin} ${issue.inclusive ? ">=" : ">"} ${issue.minimum}`;
+      break;
+    case "too_big":
+      expected = `${issue.origin} ${issue.inclusive ? "<=" : "<"} ${issue.maximum}`;
+      break;
+    case "invalid_value":
+      expected = issue.values.map(String).join(" | ");
+      break;
+    default:
+      expected = "value matching schema";
+  }
+  // Paths here contain only fixed schema keys and array indices.
+  const field = path
+    .map((key) => (typeof key === "number" ? `[${key}]` : `.${String(key)}`))
+    .join("");
+  const value = fieldAt(input, path);
+  const received =
+    value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+  const article =
+    path[0] === "cards" && typeof path[1] === "number"
+      ? publicId.safeParse(fieldAt(input, ["cards", path[1], "nmID"])).data
+      : undefined;
+  return `$${field}${article ? ` (nmID=${article})` : ""}: ${issue.code}, expected ${expected}, received ${received}`;
+}
+
+async function request<T>(
+  url: string,
+  init: RequestInit,
+  schema: z.ZodType<T>,
+  { send = fetch, sleep = delay }: RequestOptions,
+  waitMs = 0,
+  pageNumber?: number,
+) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (waitMs > maxWaitMs)
+      throw new Error("WB rate limit exceeds the retry window.");
+    if (waitMs) await sleep(waitMs);
+    waitMs = Math.max(intervalMs, 500 * 2 ** attempt);
+    let response: Response;
+    let body: string;
+    try {
+      response = await send(url, {
+        ...init,
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
+      });
+      body = response.ok ? await response.text() : "";
+    } catch {
+      if (attempt === 2) throw new Error("WB network request failed.");
+      continue;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      if ((response.status !== 429 && response.status < 500) || attempt === 2)
+        throw new Error(`WB API returned HTTP ${response.status}.`);
+      waitMs = Math.max(waitMs, retryDelay(response.headers));
+      continue;
+    }
+    const nextWaitMs = Math.max(
+      intervalMs,
+      response.headers.get("X-Ratelimit-Remaining") === "0"
+        ? seconds(response.headers.get("X-Ratelimit-Reset"))
+        : 0,
+    );
+    const source =
+      new URL(url).pathname + (pageNumber ? ` page ${pageNumber}` : "");
+    let input: unknown;
+    try {
+      input = JSON.parse(body);
+    } catch {
+      throw new Error(`Invalid JSON from ${source}.`);
+    }
+    const result = schema.safeParse(input);
+    if (!result.success) {
+      const first = result.error.issues[0];
+      throw new Error(
+        `WB schema validation failed for ${source}: ${validationDetail(first, input)}`,
+      );
+    }
+    return { data: result.data, nextWaitMs };
+  }
+  throw new Error("WB retry budget exhausted.");
+}
+
 export async function fetchCatalog(
   token: string,
-  sellerId: number,
-  {
-    send = fetch,
-    sleep = delay,
-  }: { send?: typeof fetch; sleep?: (ms: number) => Promise<void> } = {},
+  seller: Seller,
+  options: RequestOptions = {},
 ) {
-  if (!token.trim())
-    throw new Error("Set WB_CONTENT_TOKEN for synchronization.");
+  const headers = { Authorization: token };
+  const { data: profile } = await request(
+    sellerInfoEndpoint,
+    { method: "GET", headers },
+    sellerInfo,
+    options,
+  );
+  if (profile.sid !== seller.sid)
+    throw new Error("WB token belongs to a different seller profile.");
+  const shopName = profile.tradeMark?.trim()
+    ? profile.tradeMark
+    : (profile.name ?? profile.tradeMark);
+
   const products: Product[] = [];
   const seenIds = new Set<number>();
   const cursors = new Set<string>();
   let cursor: { updatedAt: string; nmID: number } | undefined;
   let waitMs = 0;
 
-  async function requestPage() {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (waitMs > maxWaitMs)
-        throw new Error("WB rate limit exceeds the retry window.");
-      if (waitMs) await sleep(waitMs);
-      waitMs = Math.max(intervalMs, 500 * 2 ** attempt);
-      let response: Response;
-      let body: string;
-      try {
-        response = await send(endpoint, {
-          method: "POST",
-          headers: { Authorization: token, "Content-Type": "application/json" },
-          redirect: "error",
-          signal: AbortSignal.timeout(15000),
-          body: JSON.stringify({
-            settings: {
-              sort: { ascending: true },
-              cursor: { limit, ...cursor },
-              filter: { withPhoto: -1 },
-            },
-          }),
-        });
-        body = response.ok ? await response.text() : "";
-      } catch {
-        if (attempt === 2) throw new Error("WB network request failed.");
-        continue;
-      }
-      if (!response.ok) {
-        await response.body?.cancel();
-        if ((response.status !== 429 && response.status < 500) || attempt === 2)
-          throw new Error(`WB Content API returned HTTP ${response.status}.`);
-        waitMs = Math.max(waitMs, retryDelay(response.headers));
-        continue;
-      }
-      waitMs = Math.max(
-        intervalMs,
-        response.headers.get("X-Ratelimit-Remaining") === "0"
-          ? seconds(response.headers.get("X-Ratelimit-Reset"))
-          : 0,
-      );
-      try {
-        return pageSchema.parse(JSON.parse(body));
-      } catch {
-        throw new Error("Invalid WB card page.");
-      }
-    }
-    throw new Error("WB retry budget exhausted.");
-  }
-
-  while (true) {
-    const page = await requestPage();
+  for (let pageNumber = 1; ; pageNumber++) {
+    const { data: page, nextWaitMs } = await request(
+      endpoint,
+      {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          settings: {
+            sort: { ascending: true },
+            cursor: { limit, ...cursor },
+            filter: { withPhoto: -1 },
+          },
+        }),
+      },
+      pageSchema,
+      options,
+      waitMs,
+      pageNumber,
+    );
+    waitMs = nextWaitMs;
     if (page.cursor.total !== page.cards.length)
       throw new Error("WB page count does not match the returned cards.");
     if (page.cards.length) {
@@ -180,11 +291,9 @@ export async function fetchCatalog(
       if (seenIds.has(card.nmID))
         throw new Error("Duplicate WB article in pagination.");
       seenIds.add(card.nmID);
-      products.push(toProduct(card, sellerId));
+      products.push(toProduct(card, seller, shopName));
     }
     if (page.cards.length < limit) break;
   }
-  return catalogSchema.parse({
-    products: products.sort((a, b) => a.id - b.id),
-  });
+  return products;
 }

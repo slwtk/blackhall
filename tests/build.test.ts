@@ -18,6 +18,7 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const path of [
     "src",
+    "scripts/verify-build.ts",
     "public",
     "astro.config.mjs",
     "package.json",
@@ -30,19 +31,20 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
       join(root, "src/data/catalog.json"),
       JSON.stringify({ products }),
     );
+    const options = {
+      cwd: root,
+      env: {
+        ...process.env,
+        ASTRO_TELEMETRY_DISABLED: "1",
+        BLACKHALL_MODE: "production",
+      },
+    };
     execFileSync(
       process.execPath,
       [resolve("node_modules/astro/bin/astro.mjs"), "build"],
-      {
-        cwd: root,
-        env: {
-          ...process.env,
-          ASTRO_TELEMETRY_DISABLED: "1",
-          BLACKHALL_MODE: "production",
-        },
-        stdio: "pipe",
-      },
+      options,
     );
+    execFileSync(process.execPath, ["scripts/verify-build.ts"], options);
   };
   const page = (path: string) => readFile(join(root, "dist", path), "utf8");
   const item: Product = {
@@ -58,6 +60,18 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   const another = {
     ...item,
     id: 102,
+    sellerId: undefined,
+    sellerSid: "2991340c-ba0f-429e-80f2-6832ce1e1ea3",
+    sellerName: "Второй магазин",
+    title: " ",
+    photos: [
+      {
+        url: "https://basket-01.wbbasket.ru/big/2.webp",
+        thumbnailUrl: "https://basket-01.wbbasket.ru/small/2.webp",
+      },
+      { url: "https://basket-01.wbbasket.ru/big/1.webp" },
+    ],
+    characteristics: [{ name: "Размер & цвет", values: ["", 0, "A < B"] }],
     brand: "Второй бренд",
     category: "Другой предмет",
   };
@@ -71,6 +85,8 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
     item.category,
     another.brand,
     another.category,
+    another.sellerName,
+    `https://www.wildberries.ru/seller/${item.sellerId}`,
     "/products/101/",
     "/products/102/",
   ])
@@ -78,6 +94,11 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   const detail = await page("products/101/index.html");
   for (const value of [item.description, "Поле", "Значение", "Фото пока нет"])
     assert.ok(detail.includes(value), value);
+  const secondDetail = await page("products/102/index.html");
+  assert.match(secondDetail, /Артикул WB 102/);
+  assert.doesNotMatch(secondDetail, /wildberries\.ru\/seller\//);
+  assert.ok(secondDetail.includes("Второй магазин"));
+  assert.ok(!secondDetail.includes("Магазин №"));
   await build([
     {
       ...another,
@@ -89,11 +110,31 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   assert.match(await page("index.html"), /Обновлённое название/);
   assert.doesNotMatch(
     await page("index.html"),
-    /Тестовый бренд|\/products\/101\//,
+    /Тестовый бренд|\/products\/101\/|\/seller\/4274032/,
   );
   assert.doesNotMatch(await page("sitemap.xml"), /\/products\/101\//);
   assert.match(await page("sitemap.xml"), /\/products\/102\//);
   await assert.rejects(page("products/101/index.html"), { code: "ENOENT" });
+  await build([
+    {
+      ...item,
+      title: " \t",
+      brand: " ",
+      category: "",
+      description: " ",
+      characteristics: [],
+    },
+  ]);
+  assert.match(await page("products/101/index.html"), /Артикул WB 101/);
+  assert.doesNotMatch(
+    await page("products/101/index.html"),
+    /href="\/#category-|id="description-title"|id="properties-title"/,
+  );
+  assert.match(await page("index.html"), /Артикул WB 101/);
+  assert.doesNotMatch(
+    await page("index.html"),
+    /aria-label="Категории каталога"/,
+  );
   await build([]);
   assert.match(await page("index.html"), /В каталоге пока нет товаров/);
   await assert.rejects(page("products/102/index.html"), { code: "ENOENT" });

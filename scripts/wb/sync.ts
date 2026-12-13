@@ -1,23 +1,44 @@
 import { open, rename, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { fetchCatalog } from "./client.ts";
-import { sellerId } from "../../src/data/shop.ts";
+import { fetchCatalog, type RequestOptions } from "./client.ts";
+import { configuredSellers, sellerList, type Seller } from "./sellers.ts";
+import { catalogSchema, type Product } from "../../src/data/catalog.ts";
 
 const catalogPath = fileURLToPath(
   new URL("../../src/data/catalog.json", import.meta.url),
 );
 
 export async function syncCatalog(
-  token: string,
-  path = catalogPath,
-  options?: Parameters<typeof fetchCatalog>[2],
+  sellers: Seller[],
+  {
+    path = catalogPath,
+    env = process.env,
+    ...options
+  }: { path?: string; env?: NodeJS.ProcessEnv } & RequestOptions = {},
 ) {
+  const configured = sellerList.parse(sellers);
   const temporary = `${path}.tmp`;
   // Exclusive creation also serializes writers from the first request to rename.
   const file = await open(temporary, "wx");
   try {
     try {
-      const catalog = await fetchCatalog(token, sellerId, options);
+      const products: Product[] = [];
+      for (const seller of configured) {
+        const token = env[seller.tokenEnv]?.trim();
+        if (!token)
+          throw new Error(`Set ${seller.tokenEnv} for synchronization.`);
+        try {
+          for (const product of await fetchCatalog(token, seller, options))
+            products.push(product);
+        } catch (error) {
+          throw new Error(
+            `${seller.tokenEnv}: ${error instanceof Error ? error.message : "WB synchronization failed."}`,
+          );
+        }
+      }
+      const catalog = catalogSchema.parse({
+        products: products.sort((a, b) => a.id - b.id),
+      });
       await file.writeFile(JSON.stringify(catalog, null, 2) + "\n");
       await file.sync();
     } finally {
@@ -32,7 +53,7 @@ export async function syncCatalog(
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    await syncCatalog(process.env.WB_CONTENT_TOKEN ?? "");
+    await syncCatalog(configuredSellers());
     console.log("Updated src/data/catalog.json.");
   } catch (error) {
     console.error(

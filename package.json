@@ -16,7 +16,8 @@
     "test": "playwright test",
     "sync:wb": "node scripts/wb/sync.ts",
     "test:unit": "node --test tests/unit/*.test.ts",
-    "test:production": "node --test tests/build.test.ts"
+    "test:production": "node --test tests/build.test.ts",
+    "test:cdn": "node --test tests/cdn.test.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.5",
@@ -29,6 +30,7 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.1",
     "@types/node": "24.19.4",
+    "node-html-parser": "9.0.21",
     "prettier": "3.10.1",
     "prettier-plugin-astro": "1.1.2",
     "typescript": "6.0.3"
