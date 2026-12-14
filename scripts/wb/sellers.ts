@@ -40,5 +40,9 @@ export function configuredSellers(env = process.env): Seller[] {
       sid: required("WB_FIRE_DESIRE_SID"),
       tokenEnv: "WB_FIRE_DESIRE_TOKEN",
     },
+    {
+      sid: required("WB_MARUSKINA_SID"),
+      tokenEnv: "WB_MARUSKINA_TOKEN",
+    },
   ];
 }

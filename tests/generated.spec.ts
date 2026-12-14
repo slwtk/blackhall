@@ -26,6 +26,8 @@ for (const product of samples) {
     const path = `/products/${product.id}/`;
     const title = productLabel(product);
     await page.goto(catalogPath(product) + "?q=" + product.id);
+    if (catalogPath(product) === "/adult/")
+      await page.locator("#age-notice button").click();
     const link = page.locator(`a.card-link[href="${path}"]`);
     await expect(link).toHaveAccessibleName(
       product.photos.length ? title : `Фото пока нет ${title}`,

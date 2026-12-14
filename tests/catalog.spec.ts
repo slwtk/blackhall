@@ -25,6 +25,7 @@ for (const [url, items] of [
     page,
   }) => {
     await page.goto(url);
+    if (url === "/adult/") await page.locator("#age-notice button").click();
     if (!items.length) {
       await expect(page.locator(".empty")).toBeVisible();
       return;
@@ -161,6 +162,7 @@ test("empty search results, reset, invalid page and section isolation", async ({
     await page.goto("/catalog/?q=" + adult[0].id);
     await expect(page.locator(`a[href="${path(adult[0])}"]`)).toHaveCount(0);
     await page.goto("/adult/?q=" + adult[0].id);
+    await page.locator("#age-notice button").click();
     await expect(page.locator(`a[href="${path(adult[0])}"]`)).toBeVisible();
   }
 });
@@ -224,4 +226,62 @@ test("cold navigation requests photos only from the selected page", async ({
     await image.evaluate((img: HTMLImageElement) => img.decode());
   }
   expect(requested).toEqual(new Set(photos));
+});
+
+test("a shared brand can be narrowed to either seller and category", async ({
+  page,
+}) => {
+  const shared = [...Map.groupBy(products, (p) => p.brand)].find(
+    ([name, items]) => name.trim() && new Set(items.map(storeKey)).size > 1,
+  );
+  if (!shared) return test.skip(true, "No shared brand");
+  const [brand, items] = shared;
+  await page.goto("/");
+  await page
+    .locator(".brands a")
+    .filter({ hasText: displayName(brand) })
+    .first()
+    .click();
+  await expect(page.getByRole("status")).toHaveText(countLabel(items.length));
+  for (const [store, inventory] of Map.groupBy(items, storeKey)) {
+    const category = inventory[0].category;
+    const params = new URLSearchParams({ brand, store });
+    if (category.trim()) params.set("category", category);
+    await page.goto("/catalog/?" + params);
+    const expected = inventory.filter(
+      (p) => !category.trim() || p.category === category,
+    );
+    await expect(page.getByRole("status")).toHaveText(
+      countLabel(expected.length),
+    );
+    expect(await urls(page)).toEqual(expected.slice(0, 24).map(path));
+  }
+});
+
+test("multiline card decoration stays on the heading for hover and keyboard", async ({
+  page,
+}) => {
+  await page.goto("/catalog/");
+  const cards = page.locator(".card-link");
+  const index = await cards
+    .locator("h3")
+    .evaluateAll((nodes) =>
+      nodes.findIndex(
+        (node) =>
+          node.clientHeight >
+          parseFloat(getComputedStyle(node).lineHeight) * 1.5,
+      ),
+    );
+  if (index < 0) return test.skip(true, "No multiline title");
+  const link = cards.nth(index);
+  const title = link.locator("h3");
+  await link.hover();
+  await expect(link).toHaveCSS("text-decoration-line", "none");
+  await expect(title).toHaveCSS("text-decoration-line", "underline");
+  await page.mouse.move(0, 0);
+  await link.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(link).toBeFocused();
+  await expect(title).toHaveCSS("text-decoration-line", "underline");
 });

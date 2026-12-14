@@ -84,7 +84,16 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   // One brand across two sellers and a restricted item in an otherwise general category.
   const shared = { ...another, id: 103, brand: item.brand };
   const restricted = { ...item, id: 104, title: "Товар 18+" };
-  await build([item, another, shared, restricted]);
+  const third = {
+    ...item,
+    id: 105,
+    sellerId: undefined,
+    sellerSid: "586f55f6-f974-440f-82dd-d4a653a7026a",
+    sellerName: "MARUSKINA",
+    brand: "Creative Things",
+    category: "Третий предмет",
+  };
+  await build([item, another, shared, restricted, third]);
   const catalogue = await page("catalog/index.html");
   const home = await page("index.html");
   assert.ok(home.includes(banner));
@@ -93,8 +102,17 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
   assert.ok(!adult.includes("/products/101/"));
   assert.ok(!catalogue.includes("/products/104/"));
   assert.ok(catalogue.includes("/products/103/"));
-  assert.equal((catalogue.match(/name="brand"/g) ?? []).length, 2);
-  assert.equal((catalogue.match(/name="store"/g) ?? []).length, 2);
+  assert.equal((catalogue.match(/name="brand"/g) ?? []).length, 3);
+  assert.equal((catalogue.match(/name="store"/g) ?? []).length, 3);
+  for (const [name, value] of [
+    ["store", third.sellerSid],
+    ["brand", third.brand],
+    ["category", third.category],
+  ])
+    assert.ok(catalogue.includes(`name="${name}" value="${value}"`), value);
+  const thirdDetail = await page("products/105/index.html");
+  assert.ok(thirdDetail.includes(third.sellerName));
+  assert.doesNotMatch(thirdDetail, /wildberries\.ru\/seller\//);
   await rm(join(root, "public", banner));
   for (const value of [
     item.brand,
@@ -102,6 +120,9 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
     another.brand,
     another.category,
     another.sellerName,
+    third.sellerName,
+    third.brand,
+    third.category,
   ])
     assert.ok(home.includes(value), value);
   for (const value of [item.title, "/products/101/", "/products/102/"])

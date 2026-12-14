@@ -12,7 +12,7 @@ const adult = Astro.params.listing === "adult";
 const title = adult ? "Товары 18+" : "Каталог";
 ---
 
-<BaseLayout title={title + " — Black Hall®"}>
+<BaseLayout {adult} title={title + " — Black Hall®"}>
   <Header />
   <main id="main" tabindex="-1">
     <Catalog

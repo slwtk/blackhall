@@ -43,6 +43,7 @@ const related = products
 ---
 
 <BaseLayout
+  adult={catalogPath(product) === "/adult/"}
   title={`${title} — Black Hall®`}
   description={description.trim() ? description : undefined}
   image={photos[0]?.url}

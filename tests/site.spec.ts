@@ -231,6 +231,8 @@ test("home search and separate listing links", async ({ page }) => {
   if (listings["/adult/"]?.length) {
     await page.locator(".tile.adult").click();
     await expect(page).toHaveURL(/\/adult\/$/);
+    await expect(page.locator("#main")).toBeHidden();
+    await page.locator("#age-notice button").click();
     await expect(page.getByRole("article")).toHaveCount(
       Math.min(24, allProducts.length - products.length),
     );
@@ -243,6 +245,8 @@ test("home selections open matching static listings", async ({ page }) => {
     if (!(await link.count())) continue;
     const href = (await link.getAttribute("href"))!;
     await link.click();
+    if (href.startsWith("/adult/"))
+      await page.locator("#age-notice button").click();
     const key = href.split("#")[1].split("-")[0];
     await expect(page).toHaveURL(
       (url) => url.pathname === href.split("#")[0] && url.searchParams.has(key),

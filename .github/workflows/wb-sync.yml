@@ -28,6 +28,8 @@ jobs:
           WB_FIRE_DESIRE_SELLER_ID: ${{ vars.WB_FIRE_DESIRE_SELLER_ID }}
           WB_FIRE_DESIRE_SID: ${{ vars.WB_FIRE_DESIRE_SID }}
           WB_FIRE_DESIRE_TOKEN: ${{ secrets.WB_FIRE_DESIRE_TOKEN }}
+          WB_MARUSKINA_SID: ${{ vars.WB_MARUSKINA_SID }}
+          WB_MARUSKINA_TOKEN: ${{ secrets.WB_MARUSKINA_TOKEN }}
       - run: npm run build
         env:
           BLACKHALL_MODE: production

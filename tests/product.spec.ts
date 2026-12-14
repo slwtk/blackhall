@@ -3,7 +3,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { catalogPath, products, productLabel } from "../src/data/products";
 
 const product =
-  products.find(({ photos }) => photos.length > 1) ?? products.at(0);
+  products.find((p) => catalogPath(p) === "/catalog/" && p.photos.length > 1) ??
+  products.find((p) => catalogPath(p) === "/catalog/");
 const pagePath = product ? `/products/${product.id}/` : undefined;
 
 for (const width of [390, 1440]) {
@@ -12,7 +13,7 @@ for (const width of [390, 1440]) {
     context,
   }) => {
     if (!product || !pagePath) {
-      test.skip(true, "The public catalogue is empty");
+      test.skip(true, "The general catalogue is empty");
       return;
     }
     await page.setViewportSize({ width, height: 900 });

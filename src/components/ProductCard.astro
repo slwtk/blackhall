@@ -40,6 +40,19 @@ const heading = `product-${product.id}`;
     display: grid;
     align-content: start;
   }
+  .card-link:is(:hover, :focus-visible, :active) {
+    text-decoration: none;
+  }
+  .card-link:is(:focus-visible, :active) h3 {
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+  }
+  @media (hover: hover) {
+    .card-link:hover h3 {
+      text-decoration: underline;
+      text-underline-offset: 0.14em;
+    }
+  }
   .card-photo {
     aspect-ratio: 3 / 4;
     width: 100%;

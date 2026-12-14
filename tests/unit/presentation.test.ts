@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { directionOf, pendingReview } from "../../src/data/directions.ts";
+import { directionOf } from "../../src/data/directions.ts";
 import { displayName, countLabel } from "../../src/data/display.ts";
 import {
   brandKey,
@@ -32,8 +32,39 @@ test("separate mixed and flagged products independently of the seller", () => {
     sellerName: "Fire&Desire",
   };
   assert.equal(directionOf(product), "kids");
-  for (const category of pendingReview)
+  for (const category of [
+    "Комплекты белья",
+    "Нижнее бельё",
+    "Бюстгальтеры",
+    "Трусы",
+    "Презервативы",
+    "Лубриканты",
+  ])
     assert.equal(directionOf({ ...product, category }), "adult");
+  const games = { ...product, category: "Настольные игры для взрослых" };
+  assert.equal(directionOf({ ...games, title: "Магнитные шахматы" }), "toys");
+  assert.equal(directionOf({ ...games, title: "Шахматы 18+" }), "adult");
+  assert.equal(directionOf({ ...product, title: "Набор для покера" }), "adult");
+  assert.equal(
+    directionOf({
+      ...product,
+      category: "Гигиенические изделия",
+      title: "Презервативы",
+    }),
+    "adult",
+  );
+  for (const category of ["Пижамы", "Халаты"]) {
+    assert.equal(
+      directionOf({ ...product, category, description: "Для взрослых женщин" }),
+      "fashion",
+    );
+    for (const description of [
+      "18+",
+      "Эротический халат",
+      "Комплект нижнего белья",
+    ])
+      assert.equal(directionOf({ ...product, category, description }), "adult");
+  }
   assert.equal(directionOf({ ...product, description: "Товар 18+" }), "adult");
   assert.equal(directionOf({ ...product, title: "Интимная смазка" }), "adult");
   assert.equal(

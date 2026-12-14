@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fetchCatalog, type RequestOptions } from "../../scripts/wb/client.ts";
-import { sellerList, type Seller } from "../../scripts/wb/sellers.ts";
+import {
+  configuredSellers,
+  sellerList,
+  type Seller,
+} from "../../scripts/wb/sellers.ts";
 import { syncCatalog } from "../../scripts/wb/sync.ts";
 import { catalogSchema } from "../../src/data/catalog.ts";
 
@@ -270,26 +274,47 @@ test("the public contract rejects private fields, duplicate routes and unsafe ID
     assert.equal(catalogSchema.safeParse(invalid).success, false);
 });
 
+const profiles = {
+  WB_BABY_HALL_SID: seller.sid,
+  WB_FIRE_DESIRE_SID: second.sid,
+  WB_MARUSKINA_SID: "586f55f6-f974-440f-82dd-d4a653a7026a",
+};
+const tokens = {
+  WB_BABY_HALL_TOKEN: env.FIRST_TOKEN,
+  WB_FIRE_DESIRE_TOKEN: env.SECOND_TOKEN,
+  WB_MARUSKINA_TOKEN: "third-token",
+};
+const configured = configuredSellers(profiles);
+const [firstShop, secondShop, thirdShop] = configured;
+
+test("MARUSKINA requires a separate profile without a storefront ID", () => {
+  assert.throws(
+    () => configuredSellers({ ...profiles, WB_MARUSKINA_SID: " " }),
+    /WB_MARUSKINA_SID/,
+  );
+  assert.deepEqual(thirdShop, {
+    sid: profiles.WB_MARUSKINA_SID,
+    tokenEnv: "WB_MARUSKINA_TOKEN",
+  });
+});
+
 test("all sellers use their own token, profile, cursor and public ID", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "blackhall-sync-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const path = join(dir, "catalog.json");
-  const third: Seller = {
-    sid: "10757557-b125-41da-a552-8989050e36dc",
-    tokenEnv: "THIRD_TOKEN",
-  };
+  const similar = { ...card(201), nmID: 101 };
   const inventories = new Map([
-    [env.FIRST_TOKEN, { profile: seller, pages: [page([card(201)])] }],
+    [env.FIRST_TOKEN, { profile: firstShop, pages: [page([card(201)])] }],
     [
       env.SECOND_TOKEN,
-      { profile: second, pages: [page(firstPage), page([card(200)])] },
+      { profile: secondShop, pages: [page(firstPage), page([card(200)])] },
     ],
-    ["third-token", { profile: third, pages: [page([card(101)])] }],
+    ["third-token", { profile: thirdShop, pages: [page([similar])] }],
   ]);
   const verified = new Set<string>();
-  await syncCatalog([seller, second, third], {
+  await syncCatalog(configured, {
     path,
-    env: { ...env, THIRD_TOKEN: "third-token" },
+    env: tokens,
     sleep,
     send: async (url, init) => {
       const token = new Headers(init?.headers).get("Authorization")!;
@@ -330,10 +355,10 @@ test("all sellers use their own token, profile, cursor and public ID", async (t)
     sellerName,
   ]);
   assert.deepEqual(stores, [
-    ...firstPage.map(() => [second.sid, second.sellerId, "Название от WB"]),
-    [third.sid, third.sellerId, "Название от WB"],
-    [second.sid, second.sellerId, "Название от WB"],
-    [seller.sid, seller.sellerId, "Название от WB"],
+    ...firstPage.map(() => [second.sid, undefined, "Название от WB"]),
+    [profiles.WB_MARUSKINA_SID, undefined, "Название от WB"],
+    [second.sid, undefined, "Название от WB"],
+    [seller.sid, 4274032, "Название от WB"],
   ]);
 });
 
@@ -344,49 +369,55 @@ for (const reason of [
   "card fetch fails",
   "shared article",
 ]) {
-  test(`a second seller with ${reason} preserves the previous catalogue`, async (t) => {
+  test(`a third seller with ${reason} preserves the previous catalogue`, async (t) => {
     const dir = await mkdtemp(join(tmpdir(), "blackhall-sync-"));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const path = join(dir, "catalog.json");
     await syncOne(path, { send: async () => Response.json(page([card(98)])) });
     const previous = await readFile(path);
-    let firstFinished = false;
-    let secondCardRequests = 0;
+    const completed: number[] = [];
+    let thirdCardRequests = 0;
     await assert.rejects(
-      syncCatalog([seller, second], {
+      syncCatalog(configured, {
         path,
         env:
-          reason === "missing token" ? { FIRST_TOKEN: env.FIRST_TOKEN } : env,
+          reason === "missing token"
+            ? { ...tokens, WB_MARUSKINA_TOKEN: "" }
+            : tokens,
         sleep,
         send: async (url, init) => {
-          if (
-            new Headers(init?.headers).get("Authorization") === env.FIRST_TOKEN
-          ) {
+          const token = new Headers(init?.headers).get("Authorization");
+          if (token === env.FIRST_TOKEN || token === env.SECOND_TOKEN) {
+            const first = token === env.FIRST_TOKEN;
             if (url === infoUrl)
               return Response.json({
-                sid: seller.sid,
-                tradeMark: "Первый магазин",
+                sid: first ? seller.sid : second.sid,
+                tradeMark: "Магазин",
               });
-            firstFinished = true;
-            return Response.json(page([card(1)]));
+            const id = first ? 1 : 2;
+            completed.push(id);
+            return Response.json(page([card(id)]));
           }
           if (url === infoUrl) {
             if (reason === "missing profile") return Response.json({});
             return Response.json({
-              sid: reason === "wrong profile" ? seller.sid : second.sid,
-              tradeMark: "Второй магазин",
+              sid:
+                reason === "wrong profile"
+                  ? seller.sid
+                  : profiles.WB_MARUSKINA_SID,
+              tradeMark: "MARUSKINA",
             });
           }
-          secondCardRequests++;
+          thirdCardRequests++;
           if (reason === "card fetch fails")
             return new Response(null, { status: 403 });
           return Response.json(page([card(1)]));
         },
       }),
     );
-    assert.ok(firstFinished);
+    assert.deepEqual(completed, [1, 2]);
     assert.equal(
-      secondCardRequests,
+      thirdCardRequests,
       ["card fetch fails", "shared article"].includes(reason) ? 1 : 0,
     );
     assert.deepEqual(await readFile(path), previous);

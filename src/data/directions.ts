@@ -14,6 +14,8 @@ type Direction = keyof typeof directions;
 const groups: Record<Direction, string[]> = {
   kids: ["Переноски для детей", "Матрасы в коляску", "Подушки для малышей"],
   fashion: [
+    "Пижамы",
+    "Халаты",
     "Тапочки",
     "Варежки",
     "Угги",
@@ -49,6 +51,7 @@ const groups: Record<Direction, string[]> = {
   tech: ["Flash-накопители"],
   other: [],
   adult: [
+    "Комплекты белья",
     "Лубриканты",
     "Наручники эротик",
     "Мастурбаторы мужские",
@@ -58,33 +61,28 @@ const groups: Record<Direction, string[]> = {
   ],
 };
 
-// Temporary presentation policy. Keep mixed categories out of general listings
-// until reviewed, even if a particular title contains no explicit wording.
-export const pendingReview = [
-  "Гигиенические изделия",
-  "Комплекты белья",
-  "Боди",
-  "Пижамы",
-  "Настольные игры для взрослых",
-];
 const byCategory = new Map(
   (Object.keys(groups) as Direction[]).flatMap((key) =>
     groups[key].map((name) => [name, key] as const),
   ),
 );
 const restricted =
-  /18\s*\+|эротич|эротик|интимн|бдсм|секс[- ]?игр|презерватив|лубрикант|мастурбатор|вибратор/i;
+  /18\s*\+|эротич|эротик|интимн|бдсм|секс[- ]?игр|презерватив|лубрикант|мастурбатор|вибратор|покер|нижн[а-яё]*\s+бель[а-яё]+|бюстгальтер|трус(?:ы|ики|ов)(?![а-яё])|стринги/i;
 
 export function directionOf({
   category,
   title,
   description,
 }: Pick<Product, "category" | "title" | "description">) {
+  const text = [category, title, description].join(" ");
+  const group = byCategory.get(category.trim());
+  if (group === "adult" || restricted.test(text)) return "adult";
+  // WB groups chess and poker sets under the same adult board-game subject.
+  if (/шахмат/i.test(category + " " + title)) return "toys";
   if (
-    /для взрослых/i.test(category + " " + title) ||
-    pendingReview.includes(category.trim()) ||
-    restricted.test([category, title, description].join(" "))
+    !/пижам|халат/i.test(category + " " + title) &&
+    /для взрослых/i.test(category + " " + title)
   )
     return "adult";
-  return byCategory.get(category.trim()) ?? "other";
+  return group ?? "other";
 }

@@ -153,6 +153,8 @@ async function readPage(path: string) {
     production ? [] : ["noindex, nofollow"],
     path,
   );
+  for (const link of page.querySelectorAll('a[href="/partners/"]'))
+    assert.equal(normalize(link.text), "Партнёрам");
   for (const asset of [
     ...attributes(page, "[src]", "src"),
     ...attributes(page, "[href]"),
@@ -206,6 +208,10 @@ const pages = new Map([["/", home]]);
 pages.set("/partners/", await readPage("partners/index.html"));
 for (const path of ["/catalog/", "/adult/"] as const) {
   const page = await readPage(path.slice(1) + "index.html");
+  assert.equal(!!page.querySelector("#age-notice"), path === "/adult/");
+  assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
+    "https://black-hall.ru" + path,
+  ]);
   pages.set(path, page);
   const items = listings[path] ?? [];
   const categories = [
@@ -246,6 +252,10 @@ for (const page of pages.values()) {
 for (const product of products) {
   try {
     const detail = await readPage(`products/${product.id}/index.html`);
+    assert.equal(
+      !!detail.querySelector("#age-notice"),
+      catalogPath(product) === "/adult/",
+    );
     checkProduct(detail, product);
     for (const related of detail.querySelectorAll(".related article")) {
       const item = byId.get(related.getAttribute("aria-labelledby") ?? "");

@@ -1,8 +1,10 @@
 ---
 import "../styles/global.css";
+import AgeNotice from "../components/AgeNotice.astro";
 import { review } from "../data/products";
 
 interface Props {
+  adult?: boolean;
   title?: string;
   description?: string;
   image?: string;
@@ -57,6 +59,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     />
   </head>
   <body>
+    {Astro.props.adult && <AgeNotice />}
     <slot />
   </body>
 </html>
