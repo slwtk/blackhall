@@ -28,10 +28,13 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       productLabel(product),
     );
-    if (product.description.trim())
-      await expect(page.locator(".description")).toHaveText(
-        product.description,
-      );
+    if (product.description.trim()) {
+      const description = page.locator(".description");
+      if (!(await description.isVisible()))
+        await page.locator("#description-title").press("Enter");
+      await expect(description).toBeVisible();
+      await expect(description).toHaveText(product.description);
+    }
     const fields = product.characteristics
       .map((field) => ({
         ...field,

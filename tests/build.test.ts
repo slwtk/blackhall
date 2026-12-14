@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { brandKey } from "../src/data/products.ts";
 import type { Product } from "../src/data/catalog.ts";
 
 test("rebuilding the same site adds, updates and removes routes from catalog.json", async (t) => {
@@ -110,6 +111,16 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
     ["category", third.category],
   ])
     assert.ok(catalogue.includes(`name="${name}" value="${value}"`), value);
+  const brandRoute = "brands/" + brandKey(item.brand) + "/";
+  const storeRoute = "stores/" + third.sellerSid + "/";
+  const bothSellers = await page(brandRoute + "index.html");
+  for (const id of [101, 103])
+    assert.ok(bothSellers.includes(`/products/${id}/`));
+  assert.ok(!bothSellers.includes("/products/104/"));
+  assert.ok(
+    (await page(brandRoute + "adult/index.html")).includes("/products/104/"),
+  );
+  assert.ok((await page(storeRoute + "index.html")).includes("/products/105/"));
   const thirdDetail = await page("products/105/index.html");
   assert.ok(thirdDetail.includes(third.sellerName));
   assert.doesNotMatch(thirdDetail, /wildberries\.ru\/seller\//);
@@ -146,6 +157,10 @@ test("rebuilding the same site adds, updates and removes routes from catalog.jso
     },
   ]);
   assert.ok(!(await page("index.html")).includes(banner));
+  for (const route of [brandRoute, brandRoute + "adult/", storeRoute]) {
+    await assert.rejects(page(route + "index.html"), { code: "ENOENT" });
+    assert.ok(!(await page("sitemap.xml")).includes(route));
+  }
   assert.match(await page("adult/index.html"), /В каталоге пока нет товаров/);
   assert.doesNotMatch(
     await page("catalog/index.html"),

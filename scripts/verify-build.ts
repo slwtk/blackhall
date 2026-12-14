@@ -2,11 +2,13 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { parse, type HTMLElement } from "node-html-parser";
 import { displayName, countLabel } from "../src/data/display.ts";
+import { collections, productLinks } from "../src/data/collections.ts";
 import type { Product } from "../src/data/catalog.ts";
 import {
   products,
   review,
   brands,
+  brandKey,
   listings,
   catalogPath,
   categoryId,
@@ -53,7 +55,11 @@ function checkCard(card: HTMLElement, product: Product) {
   const path = `/products/${product.id}/`;
   const label = normalize(productLabel(product));
   assert.deepEqual(attributes(card, "a.card-link"), [path]);
-  assert.equal(card.querySelectorAll("a").length, 1);
+  const links = productLinks(product);
+  assert.deepEqual(attributes(card, ".card-description a"), [
+    ...(links.brand ? [links.brand] : []),
+    links.store,
+  ]);
   assert.deepEqual(texts(card, ".card-link h3"), [label]);
   assert.deepEqual(texts(card, ".card-link .card-photo"), [
     product.photos.length ? "" : "Фото пока нет",
@@ -78,13 +84,15 @@ function checkCard(card: HTMLElement, product: Product) {
 function checkProduct(page: HTMLElement, product: Product) {
   const { id, photos, description, sellerId } = product;
   const title = productLabel(product);
-  const summary = [displayName(product.brand), product.category]
-    .filter((value) => value.trim())
-    .join(" · ");
+  const links = productLinks(product);
   assert.deepEqual(
-    texts(page, ".product-intro .eyebrow"),
-    summary ? [normalize(summary)] : [],
+    texts(page, ".product-intro .brand"),
+    links.brand ? [normalize(displayName(product.brand))] : [],
   );
+  assert.deepEqual(attributes(page, ".product-intro a"), [
+    ...(links.brand ? [links.brand] : []),
+    links.store,
+  ]);
   assert.deepEqual(texts(page, "h1"), [normalize(title)]);
   assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
     `https://black-hall.ru/products/${id}/`,
@@ -111,7 +119,7 @@ function checkProduct(page: HTMLElement, product: Product) {
   const seller = shopName(product);
   assert.deepEqual(texts(page, ".product-intro .article-id"), [
     ...(product.title.trim() ? [`Артикул WB ${id}`] : []),
-    ...(seller ? [normalize(`Продавец · ${seller}`)] : []),
+    ...(seller ? [normalize(`Магазин · ${seller}`)] : []),
   ]);
   assert.deepEqual(
     attributes(page, 'a[href^="https://www.wildberries.ru/seller/"]'),
@@ -205,15 +213,31 @@ const byId = new Map(
   products.map((product) => ["product-" + product.id, product]),
 );
 const pages = new Map([["/", home]]);
-pages.set("/partners/", await readPage("partners/index.html"));
-for (const path of ["/catalog/", "/adult/"] as const) {
+for (const path of ["/partners/", "/about/", "/stores/", "/brands/"]) {
   const page = await readPage(path.slice(1) + "index.html");
-  assert.equal(!!page.querySelector("#age-notice"), path === "/adult/");
   assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
     "https://black-hall.ru" + path,
   ]);
   pages.set(path, page);
-  const items = listings[path] ?? [];
+}
+for (const { path, adult, group } of [
+  { path: "/catalog/", adult: false, group: undefined },
+  { path: "/adult/", adult: true, group: undefined },
+  ...collections,
+]) {
+  const page = await readPage(path.slice(1) + "index.html");
+  assert.equal(!!page.querySelector("#age-notice"), adult);
+  assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
+    "https://black-hall.ru" + path,
+  ]);
+  pages.set(path, page);
+  const items = (listings[adult ? "/adult/" : "/catalog/"] ?? []).filter(
+    (item) =>
+      !group ||
+      (group.directory === "stores"
+        ? storeKey(item) === group.id
+        : brandKey(item.brand) === group.id),
+  );
   const categories = [
     ...new Set(items.map((item) => item.category).filter((c) => c.trim())),
   ];
@@ -230,7 +254,7 @@ for (const path of ["/catalog/", "/adult/"] as const) {
   ] as const) {
     assert.deepEqual(
       attributes(page, `#filters input[name="${key}"]`, "value").sort(),
-      [...new Set(expected)].sort(),
+      group?.directory === key + "s" ? [] : [...new Set(expected)].sort(),
     );
   }
   const cards = page.querySelectorAll("#catalog article");

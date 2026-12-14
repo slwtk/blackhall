@@ -1,0 +1,137 @@
+---
+import type { GetStaticPaths } from "astro";
+import {
+  collections,
+  directories,
+  brandPages,
+  type Directory,
+} from "../../data/collections";
+import { countLabel } from "../../data/display";
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import Header from "../../components/Header.astro";
+import Footer from "../../components/Footer.astro";
+import StoreCards from "../../components/StoreCards.astro";
+import Arrow from "../../components/Arrow.astro";
+import Catalog from "../../components/Catalog.astro";
+
+export const getStaticPaths = (() => [
+  ...Object.keys(directories).map((directory) => ({
+    params: { directory, key: undefined },
+    props: { group: undefined, adult: false },
+  })),
+  ...collections.map(({ group, adult, key }) => ({
+    params: { directory: group.directory, key },
+    props: { group, adult },
+  })),
+]) satisfies GetStaticPaths;
+const directory = Astro.params.directory as Directory;
+const { group, adult } = Astro.props;
+const label = directories[directory];
+const title = group ? group.name + (adult ? " · 18+" : "") : label;
+const context = directory === "stores" ? "магазин" : "бренд";
+const description = group
+  ? `${title} — фотографии, описания и характеристики товаров на витрине Black Hall®.`
+  : `${label} на витрине Black Hall®. Выберите подборку и перейдите к товарам.`;
+---
+
+<BaseLayout
+  {adult}
+  title={`${title} — ${group ? context + " на " : ""}Black Hall®`}
+  {description}
+>
+  <Header />
+  <main id="main" tabindex="-1">
+    {group ? (
+      <Catalog
+        {group}
+        {title}
+        {adult}
+        products={adult ? group.restricted : group.items}
+      />
+    ) : (
+      <section class="page-width directory">
+        <nav aria-label="Хлебные крошки">
+          <a href="/">Главная</a> <span>/</span> {label}
+        </nav>
+        <h1>{label}</h1>
+        {directory === "stores" ? (
+          <StoreCards heading="h2" />
+        ) : (
+          <div class="brand-list">
+            {[...brandPages.values()]
+              .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+              .map((entry) => (
+                <a href={entry.href}>
+                  <strong>
+                    {entry.name}
+                    {!entry.items.length && " · 18+"}
+                  </strong>
+                  <span>
+                    {countLabel(entry.items.length + entry.restricted.length)}
+                  </span>
+                  <Arrow />
+                </a>
+              ))}
+          </div>
+        )}
+        {!collections.some((page) => page.group.directory === directory) && (
+          <p>В этом разделе пока нет товаров.</p>
+        )}
+      </section>
+    )}
+  </main>
+  <Footer />
+</BaseLayout>
+<style>
+  .directory {
+    padding-block: 16px var(--section-space);
+    min-height: 65svh;
+  }
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--color-muted);
+    font-size: 0.82rem;
+  }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  h1 {
+    font-size: clamp(2.6rem, 4.3vw, 4rem);
+    font-weight: 600;
+    margin: 8px 0 30px;
+  }
+  .brand-list {
+    display: grid;
+    column-gap: 6vw;
+  }
+  .brand-list a {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 24px 0;
+    border-top: 1px solid var(--color-rule);
+  }
+  strong {
+    font-size: clamp(1rem, 1.6vw, 1.45rem);
+    line-height: 1.3;
+    letter-spacing: -0.03em;
+  }
+  .brand-list span {
+    margin-left: auto;
+    font-size: 0.88rem;
+    color: var(--color-muted);
+    white-space: nowrap;
+  }
+  .brand-list svg {
+    flex-shrink: 0;
+  }
+  @media (min-width: 768px) {
+    .brand-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

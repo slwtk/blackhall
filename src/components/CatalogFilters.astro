@@ -1,11 +1,13 @@
 ---
+import type { Directory } from "../data/collections";
 import type { Product } from "../data/catalog";
 import { shopName, storeKey } from "../data/products";
 import { displayName } from "../data/display";
 interface Props {
   products: Product[];
+  directory?: Directory;
 }
-const { products } = Astro.props;
+const { products, directory } = Astro.props;
 const groups = [
   {
     key: "category",
@@ -28,6 +30,7 @@ const groups = [
 <form id="filters" aria-label="Фильтры каталога">
   <div class="groups">
     {groups.map(({ key, name, values }) => {
+      if (directory === key + "s") return null;
       const options = Object.entries(values)
         .filter(([value]) => value.trim())
         .map(([value, items]) => ({

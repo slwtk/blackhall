@@ -1,19 +1,16 @@
 ---
-import { existsSync } from "node:fs";
+import StoreCards from "../components/StoreCards.astro";
+import { brandPages } from "../data/collections";
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import Arrow from "../components/Arrow.astro";
 import {
   brands,
-  brandKey,
   categoryPath,
   categoryId,
   products,
-  selectionLink,
   shops,
-  shopName,
-  storeKey,
 } from "../data/products";
 import { displayName, countLabel } from "../data/display";
 import { directions, directionOf } from "../data/directions";
@@ -26,8 +23,6 @@ const photos: Record<string, string> = {
   tech: "electronics",
 };
 const byDirection = Object.groupBy(products, directionOf);
-const byBrand = Object.groupBy(products, (p) => p.brand);
-const byStore = Object.groupBy(products, storeKey);
 // Old bookmarks for mixed categories should land in the general listing.
 const legacy = new Map(products.map((p) => [p.category, p]));
 for (const product of products)
@@ -143,14 +138,11 @@ const hero = "/images/editorial/hero.webp";
           <h2>Наши бренды</h2>
           <div class="brands">
             {brands.map((brand) => {
-              const href = selectionLink(
-                byBrand[brand]!,
-                "brand-" + brandKey(brand),
-              );
+              const group = brandPages.get(brand)!;
               return (
-                <a href={href}>
+                <a href={group.href}>
                   <span>{displayName(brand)}</span>
-                  {href.startsWith("/adult/") && <small>18+</small>}
+                  {!group.items.length && <small>18+</small>}
                 </a>
               );
             })}
@@ -160,44 +152,16 @@ const hero = "/images/editorial/hero.webp";
       {shops.size > 0 && (
         <section id="sellers" tabindex="-1">
           <h2>Наши магазины</h2>
-          <div class="stores">
-            {[...shops.values()]
-              .sort((a, b) => shopName(a).localeCompare(shopName(b), "ru"))
-              .map((shop) => {
-                const key = storeKey(shop);
-                const items = byStore[key]!;
-                const banner = `/images/editorial/stores/${key}.webp`;
-                const href = selectionLink(items, "store-" + key);
-                return (
-                  <a href={href}>
-                    {existsSync("public" + banner) && (
-                      <img
-                        src={banner}
-                        alt=""
-                        width="1800"
-                        height="500"
-                        loading="lazy"
-                      />
-                    )}
-                    <div>
-                      <h3>
-                        <span class="store-name">{shopName(shop)}</span>
-                        {href.startsWith("/adult/") && " · 18+"}
-                      </h3>
-                      <span>{countLabel(items.length)} на витрине</span>
-                    </div>
-                    <i>
-                      <Arrow />
-                    </i>
-                  </a>
-                );
-              })}
-          </div>
+          <StoreCards />
         </section>
       )}
       <section id="about" tabindex="-1">
         <div>
-          <h2>О проекте</h2>
+          <h2>
+            <a href="/about/">
+              О проекте <Arrow />
+            </a>
+          </h2>
           <p>
             Black Hall® объединяет магазины и бренды на одной витрине. Здесь
             можно найти товар, рассмотреть фотографии и сравнить характеристики.
@@ -291,8 +255,7 @@ const hero = "/images/editorial/hero.webp";
     font-weight: 600;
   }
   .section-head,
-  .section-head a,
-  .stores a {
+  .section-head a {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -305,18 +268,15 @@ const hero = "/images/editorial/hero.webp";
   }
   .tiles,
   .brands,
-  .stores,
   #about {
     display: grid;
     gap: clamp(12px, 1.4vw, 24px);
   }
   .tiles,
-  .brands,
-  .stores {
+  .brands {
     margin-top: clamp(18px, 1.8vw, 28px);
   }
-  .tile,
-  .stores a {
+  .tile {
     position: relative;
     isolation: isolate;
     overflow: hidden;
@@ -372,8 +332,7 @@ const hero = "/images/editorial/hero.webp";
   .short-title {
     display: none;
   }
-  .tile > span,
-  .stores div > span {
+  .tile > span {
     font-size: clamp(0.85rem, 1.1vw, 1rem);
     margin-top: 8px;
     display: block;
@@ -433,60 +392,17 @@ const hero = "/images/editorial/hero.webp";
     border-radius: 6px;
     padding: 3px;
   }
-  .stores a {
-    min-height: 146px;
-    background: linear-gradient(105deg, #ede3d6, #f3ece4 55%, #decebb);
-  }
-  .stores img {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: right center;
-    mask-image: linear-gradient(90deg, transparent 46%, black 82%);
-    z-index: -1;
-  }
-  .stores a:has(img) div {
-    max-width: 55%;
-  }
-  .stores a:not(:has(img)):before {
-    content: "";
-    position: absolute;
-    width: 60%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    right: -10%;
-    top: 5%;
-    background: repeating-radial-gradient(
-      circle,
-      transparent 0 8px,
-      #89694722 9px 10px
-    );
-    z-index: -1;
-  }
-  .stores a:nth-child(even) {
-    background: linear-gradient(110deg, #352a25, #574940);
-    color: white;
-  }
-  .stores a:nth-child(even):before {
-    opacity: 0.8;
-    filter: brightness(2);
-  }
-  .stores h3 {
-    font: 600 clamp(2rem, 3vw, 2.7rem)/1 var(--font-display);
-    letter-spacing: -0.03em;
-  }
-  .stores i {
-    margin: 0;
-    flex-shrink: 0;
-  }
   #about {
     gap: 26px;
   }
   #about h2 {
     font-size: 2rem;
     margin-bottom: 12px;
+  }
+  #about a {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
   }
   #about p {
     max-width: 60ch;
@@ -502,12 +418,10 @@ const hero = "/images/editorial/hero.webp";
   }
   @media (hover: hover) {
     .tile:hover,
-    .stores a:hover,
     .brands a:hover {
       text-decoration: none;
     }
     .tile:hover i,
-    .stores a:hover i,
     .brands a:hover {
       background: var(--color-ink);
       color: white;
@@ -572,7 +486,6 @@ const hero = "/images/editorial/hero.webp";
   }
   @media (min-width: 650px) {
     .tiles,
-    .stores,
     #about {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }

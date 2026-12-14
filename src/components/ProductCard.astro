@@ -2,11 +2,13 @@
 import type { Product } from "../data/catalog";
 import { displayName } from "../data/display";
 import { productLabel, shopName } from "../data/products";
+import { productLinks } from "../data/collections";
 import Photo from "./Photo.astro";
 interface Props {
   product: Product;
 }
 const { product } = Astro.props;
+const links = productLinks(product);
 const label = productLabel(product);
 const image = product.photos[0];
 const details = `/products/${product.id}/`;
@@ -21,9 +23,13 @@ const heading = `product-${product.id}`;
     <h3 id={heading}>{label}</h3>
   </a>
   <p class="card-description">
-    {[displayName(product.brand), shopName(product)]
-      .filter((value) => value.trim())
-      .join(" · ")}
+    {links.brand && (
+      <>
+        <a href={links.brand}>{displayName(product.brand)}</a>
+        {" · "}
+      </>
+    )}
+    <a href={links.store}>{shopName(product)}</a>
   </p>
 </article>
 <style>
@@ -77,6 +83,9 @@ const heading = `product-${product.id}`;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
+  }
+  .card-description a {
+    text-underline-offset: 0.15em;
   }
   .card-description {
     color: var(--color-muted);

@@ -138,9 +138,10 @@ test("mobile menu: keyboard, Escape, hidden links and navigation focus", async (
   ).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#sellers$/);
+  await expect(page).toHaveURL("/stores/");
   await expect(nav).not.toBeVisible();
-  await expect(page.locator("#sellers")).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Магазины");
+  await page.goto("/");
   await page.evaluate(() => window.scrollTo(0, 0));
   await summary.click();
   await page.locator(".hero img").click();
@@ -245,8 +246,15 @@ test("home selections open matching static listings", async ({ page }) => {
     if (!(await link.count())) continue;
     const href = (await link.getAttribute("href"))!;
     await link.click();
-    if (href.startsWith("/adult/"))
+    if (await page.locator("#age-notice").isVisible()) {
+      await expect(page.locator("main")).toBeHidden();
       await page.locator("#age-notice button").click();
+    }
+    if (!href.includes("#")) {
+      await expect(page).toHaveURL(href);
+      await expect(page.locator(".product-card").first()).toBeVisible();
+      continue;
+    }
     const key = href.split("#")[1].split("-")[0];
     await expect(page).toHaveURL(
       (url) => url.pathname === href.split("#")[0] && url.searchParams.has(key),

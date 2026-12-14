@@ -1,4 +1,5 @@
 import type { APIRoute } from "astro";
+import { collections } from "../data/collections";
 import { products, review } from "../data/products";
 
 export const GET: APIRoute = ({ site }) => {
@@ -9,6 +10,10 @@ export const GET: APIRoute = ({ site }) => {
         "/catalog/",
         "/adult/",
         "/partners/",
+        "/about/",
+        "/stores/",
+        "/brands/",
+        ...collections.map((page) => page.path),
         ...products.map(({ id }) => `/products/${id}/`),
       ];
   const entries = routes.map(

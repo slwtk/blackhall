@@ -1,4 +1,9 @@
 ---
+import {
+  collectionPath,
+  directories,
+  type Collection,
+} from "../data/collections";
 import type { Product } from "../data/catalog";
 import {
   shopName,
@@ -14,9 +19,10 @@ import ProductCard from "./ProductCard.astro";
 interface Props {
   title: string;
   adult: boolean;
+  group?: Collection;
   products: Product[];
 }
-const { title, adult, products } = Astro.props;
+const { title, adult, products, group } = Astro.props;
 const categories = [
   ...new Set(products.map((p) => p.category).filter((name) => name.trim())),
 ];
@@ -31,11 +37,27 @@ const seen = new Set<string>();
 >
   <div class="trail">
     <nav aria-label="Хлебные крошки">
-      <a href="/">Главная</a> <span aria-hidden="true">/</span> {title}
+      <a href="/">Главная</a> <span aria-hidden="true">/</span>
+      {group && (
+        <>
+          <a href={`/${group.directory}/`}>{directories[group.directory]}</a>
+          <span aria-hidden="true">/</span>
+        </>
+      )}
+      {title}
     </nav>
-    <a href={adult ? "/catalog/" : "/adult/"}>
-      {adult ? "Общий каталог" : "Товары 18+"}
-    </a>
+    {!group ? (
+      <a href={adult ? "/catalog/" : "/adult/"}>
+        {adult ? "Общий каталог" : "Товары 18+"}
+      </a>
+    ) : (
+      group.items.length > 0 &&
+      group.restricted.length > 0 && (
+        <a href={collectionPath(group, !adult)}>
+          {adult ? "Обычные товары" : "Товары 18+"}
+        </a>
+      )
+    )}
   </div>
   <h1 id="catalog-title" tabindex="-1">
     {title}
@@ -82,7 +104,7 @@ const seen = new Set<string>();
         </button>
       </div>
       <div class="layout">
-        <CatalogFilters {products} />
+        <CatalogFilters {products} directory={group?.directory} />
         <div class="results">
           {categories.length > 0 && (
             <nav class="fallback" aria-label="Категории каталога">
@@ -176,6 +198,7 @@ const seen = new Set<string>();
     min-height: 44px;
   }
   .trail > a {
+    flex-shrink: 0;
     font-weight: 650;
   }
   h1 {

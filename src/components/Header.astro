@@ -53,14 +53,6 @@ import Navigation from "./Navigation.astro";
 <script>
   const menu = document.querySelector<HTMLDetailsElement>(".mobile-menu");
   const summary = menu?.querySelector("summary");
-  menu?.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((link) => {
-    link.addEventListener("click", () => {
-      menu.open = false;
-      // Keep keyboard focus in the destination after hiding the menu link.
-      const target = document.getElementById(link.hash.slice(1));
-      target?.focus({ preventScroll: true });
-    });
-  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && menu?.open) {
       menu.open = false;

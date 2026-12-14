@@ -89,13 +89,3 @@ export function catalogOrder(items: readonly Product[]) {
 export const listings = Object.groupBy(products, catalogPath);
 if (listings["/catalog/"])
   listings["/catalog/"] = catalogOrder(listings["/catalog/"]);
-
-export function selectionLink(items: Product[], fragment: string) {
-  return (
-    (items.some((item) => catalogPath(item) === "/catalog/")
-      ? "/catalog/"
-      : "/adult/") +
-    "#" +
-    fragment
-  );
-}
