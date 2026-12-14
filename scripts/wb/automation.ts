@@ -9,10 +9,26 @@ import { syncCatalog, writeCatalog } from "./sync.ts";
 async function readProducts(path: string) {
   try {
     const data = catalogSchema.parse(JSON.parse(await readFile(path, "utf8")));
-    return data.products.sort((a, b) => a.id - b.id);
+    return data.products;
   } catch {
     throw new Error("Missing or invalid public catalogue: " + path);
   }
+}
+
+// Only comparison ignores WB ordering. Keep duplicates, types and photo order.
+function comparableCatalog(products: Product[]) {
+  return products
+    .map(({ characteristics, ...product }) => ({
+      ...product,
+      characteristics: characteristics
+        .map(({ name, values }) => {
+          // Sort the entire entry, since names can repeat with different values.
+          const keys = values.map((value) => JSON.stringify(value)).sort();
+          return JSON.stringify([name, keys]);
+        })
+        .sort(),
+    }))
+    .sort((a, b) => a.id - b.id);
 }
 
 // Count removed IDs, not the net drop: additions must not hide a withdrawal.
@@ -48,7 +64,10 @@ export function compareCatalogs(
   }
   return {
     blocked,
-    changed: !isDeepStrictEqual(previous, next),
+    changed: !isDeepStrictEqual(
+      comparableCatalog(previous),
+      comparableCatalog(next),
+    ),
     summary: rows.join("\n"),
   };
 }
@@ -77,7 +96,6 @@ export async function assemble(
       );
     next.push(...products);
   }
-  next.sort((a, b) => a.id - b.id);
   const { blocked, changed, summary } = compareCatalogs(
     previous,
     next,
