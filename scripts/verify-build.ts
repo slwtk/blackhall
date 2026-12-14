@@ -83,6 +83,7 @@ function checkCard(card: HTMLElement, product: Product) {
 
 function checkProduct(page: HTMLElement, product: Product) {
   const { id, photos, description, sellerId } = product;
+  assert.equal(page.querySelectorAll(".product-info details[open]").length, 0);
   const title = productLabel(product);
   const links = productLinks(product);
   assert.deepEqual(

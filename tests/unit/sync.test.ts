@@ -274,28 +274,51 @@ test("the public contract rejects private fields, duplicate routes and unsafe ID
     assert.equal(catalogSchema.safeParse(invalid).success, false);
 });
 
-const profiles = {
-  WB_BABY_HALL_SID: seller.sid,
-  WB_FIRE_DESIRE_SID: second.sid,
-  WB_MARUSKINA_SID: "586f55f6-f974-440f-82dd-d4a653a7026a",
+const maruskina = {
+  sid: "586f55f6-f974-440f-82dd-d4a653a7026a",
+  tokenEnv: "WB_MARUSKINA_TOKEN",
 };
+const profiles = [
+  { sid: seller.sid, sellerId: 4274032, tokenEnv: "WB_BABY_HALL_TOKEN" },
+  { sid: second.sid, tokenEnv: "WB_FIRE_DESIRE_TOKEN" },
+  maruskina,
+];
 const tokens = {
   WB_BABY_HALL_TOKEN: env.FIRST_TOKEN,
   WB_FIRE_DESIRE_TOKEN: env.SECOND_TOKEN,
   WB_MARUSKINA_TOKEN: "third-token",
 };
-const configured = configuredSellers(profiles);
+const configured = configuredSellers({ WB_SELLERS: JSON.stringify(profiles) });
 const [firstShop, secondShop, thirdShop] = configured;
 
-test("MARUSKINA requires a separate profile without a storefront ID", () => {
-  assert.throws(
-    () => configuredSellers({ ...profiles, WB_MARUSKINA_SID: " " }),
-    /WB_MARUSKINA_SID/,
+test("configuration adds a fourth seller without code changes and rejects unsafe entries", () => {
+  const fourth = {
+    sid: "10757557-b125-41da-a552-8989050e36dc",
+    tokenEnv: "WB_FOURTH_TOKEN",
+  };
+  assert.deepEqual(
+    configuredSellers({ WB_SELLERS: JSON.stringify([...profiles, fourth]) }),
+    [...profiles, fourth],
   );
-  assert.deepEqual(thirdShop, {
-    sid: profiles.WB_MARUSKINA_SID,
-    tokenEnv: "WB_MARUSKINA_TOKEN",
-  });
+  for (const WB_SELLERS of [
+    undefined,
+    "{private",
+    "[]",
+    ...[
+      maruskina,
+      { ...fourth, sid: " " },
+      { ...fourth, tokenEnv: "GITHUB_TOKEN" },
+      { ...fourth, token: "private" },
+      { ...fourth, sellerId: 0 },
+    ].map((x) => JSON.stringify([...profiles, x])),
+  ])
+    assert.throws(
+      () => configuredSellers({ WB_SELLERS }),
+      (error) =>
+        error instanceof Error &&
+        error.message.includes("WB_SELLERS") &&
+        !error.message.includes("private"),
+    );
 });
 
 test("all sellers use their own token, profile, cursor and public ID", async (t) => {
@@ -356,7 +379,7 @@ test("all sellers use their own token, profile, cursor and public ID", async (t)
   ]);
   assert.deepEqual(stores, [
     ...firstPage.map(() => [second.sid, undefined, "Название от WB"]),
-    [profiles.WB_MARUSKINA_SID, undefined, "Название от WB"],
+    [maruskina.sid, undefined, "Название от WB"],
     [second.sid, undefined, "Название от WB"],
     [seller.sid, 4274032, "Название от WB"],
   ]);
@@ -401,10 +424,7 @@ for (const reason of [
           if (url === infoUrl) {
             if (reason === "missing profile") return Response.json({});
             return Response.json({
-              sid:
-                reason === "wrong profile"
-                  ? seller.sid
-                  : profiles.WB_MARUSKINA_SID,
+              sid: reason === "wrong profile" ? seller.sid : maruskina.sid,
               tradeMark: "MARUSKINA",
             });
           }

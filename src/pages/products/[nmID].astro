@@ -139,7 +139,7 @@ const related = products
         )}
         <div class="product-info">
           {characteristics.length > 0 && (
-            <details open>
+            <details>
               <summary id="properties-title">Характеристики</summary>
               <dl>
                 {characteristics.map(({ name, values }) => (
@@ -152,7 +152,7 @@ const related = products
             </details>
           )}
           {description.trim() && (
-            <details open={!characteristics.length}>
+            <details>
               <summary id="description-title">Описание</summary>
               <p class="description">{description}</p>
             </details>

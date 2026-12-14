@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const seller = z.object({
+const seller = z.strictObject({
   sellerId: z.int().positive().optional(),
   sid: z.uuid().toLowerCase(),
   tokenEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
@@ -22,27 +22,16 @@ export const sellerList = z
   );
 
 export function configuredSellers(env = process.env): Seller[] {
-  function required(key: string) {
-    const value = env[key]?.trim();
-    if (!value) throw new Error(`Set ${key} for synchronization.`);
-    return value;
+  try {
+    const profiles = sellerList.parse(JSON.parse(env.WB_SELLERS ?? ""));
+    if (
+      profiles.every(({ tokenEnv }) => /^WB_[A-Z0-9_]+_TOKEN$/.test(tokenEnv))
+    )
+      return profiles;
+  } catch {
+    // Never echo JSON excerpts or untrusted configuration values.
   }
-  return [
-    {
-      sellerId: 4274032,
-      sid: required("WB_BABY_HALL_SID"),
-      tokenEnv: "WB_BABY_HALL_TOKEN",
-    },
-    {
-      sellerId: env.WB_FIRE_DESIRE_SELLER_ID
-        ? Number(env.WB_FIRE_DESIRE_SELLER_ID)
-        : undefined,
-      sid: required("WB_FIRE_DESIRE_SID"),
-      tokenEnv: "WB_FIRE_DESIRE_TOKEN",
-    },
-    {
-      sid: required("WB_MARUSKINA_SID"),
-      tokenEnv: "WB_MARUSKINA_TOKEN",
-    },
-  ];
+  throw new Error(
+    "Invalid WB_SELLERS. Check UUIDs, optional numeric sellerId and unique WB_*_TOKEN names.",
+  );
 }

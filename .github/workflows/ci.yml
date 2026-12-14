@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_call:
     inputs:
+      catalog_artifact:
+        type: string
+        default: ""
       publish_artifact:
         type: boolean
         default: false
@@ -18,8 +21,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: ci-${{ inputs.publish_artifact && github.run_id || github.ref }}
-  cancel-in-progress: ${{ !inputs.publish_artifact }}
+  group: ci-${{ (inputs.publish_artifact || inputs.catalog_artifact) && github.run_id || github.ref }}
+  cancel-in-progress: ${{ !inputs.publish_artifact && !inputs.catalog_artifact }}
 
 jobs:
   verify:
@@ -36,6 +39,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Use the candidate catalogue for all checks
+        if: inputs.catalog_artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ inputs.catalog_artifact }}
+          path: src/data
+          digest-mismatch: error
 
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

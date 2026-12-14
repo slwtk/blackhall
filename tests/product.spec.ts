@@ -28,10 +28,11 @@ for (const width of [390, 1440]) {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       productLabel(product),
     );
+    await expect(page.locator(".product-info details[open]")).toHaveCount(0);
     if (product.description.trim()) {
       const description = page.locator(".description");
-      if (!(await description.isVisible()))
-        await page.locator("#description-title").press("Enter");
+      await expect(description).toBeHidden();
+      await page.locator("#description-title").press("Enter");
       await expect(description).toBeVisible();
       await expect(description).toHaveText(product.description);
     }
@@ -41,6 +42,11 @@ for (const width of [390, 1440]) {
         values: field.values.filter((value) => String(value).trim()),
       }))
       .filter((field) => field.name.trim() && field.values.length);
+    if (fields.length) {
+      await expect(page.locator(".product-info dl")).toBeHidden();
+      await page.locator("#properties-title").click();
+      await expect(page.locator(".product-info dl")).toBeVisible();
+    }
     await expect(page.locator(".product-info dt")).toHaveText(
       fields.map((field) => field.name),
     );
