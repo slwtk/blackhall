@@ -80,6 +80,7 @@ jobs:
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
       artifact: ${{ steps.candidate.outputs.artifact-id }}
+      baseline: ${{ steps.baseline.outputs.revision }}
       publish: ${{ steps.baseline.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -156,13 +157,14 @@ jobs:
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   publish:
-    needs: [verify, save]
+    needs: [compare, verify, save]
     if: needs.save.result == 'success' && vars.WB_AUTO_PUBLISH == 'true'
     permissions:
       contents: write
       actions: read
     uses: ./.github/workflows/publish.yml
     with:
+      baseline: ${{ needs.compare.outputs.baseline }}
       revision: ${{ needs.save.outputs.revision }}
       artifact_id: ${{ needs.verify.outputs.artifact_id }}
 

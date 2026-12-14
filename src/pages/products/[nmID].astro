@@ -24,6 +24,7 @@ export const getStaticPaths = (() =>
 const { product } = Astro.props;
 const { description, photos, category, brand } = product;
 const title = productLabel(product);
+const summary = description.trim().replace(/\s+/g, " ");
 const links = productLinks(product);
 const characteristics = product.characteristics
   .map(({ name, values }) => ({
@@ -44,8 +45,12 @@ const related = products
 
 <BaseLayout
   adult={catalogPath(product) === "/adult/"}
-  title={`${title} — Black Hall®`}
-  description={description.trim() ? description : undefined}
+  title={`${title} · WB ${product.id} — Black Hall®`}
+  description={
+    summary.length > 160
+      ? summary.slice(0, 157).trimEnd() + "…"
+      : summary || undefined
+  }
   image={photos[0]?.url}
   imageAlt={title}
 >

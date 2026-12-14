@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       allow_empty_catalog:
-        description: Publish an intentionally empty catalogue and remove all managed product pages
+        description: Publish an intentionally empty catalogue and remove all managed catalogue routes
         type: boolean
         default: false
 

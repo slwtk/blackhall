@@ -21,3 +21,4 @@ git show "$ref:src/data/catalog.json" > baseline.json
 mkdir candidate
 echo "Baseline: $(git rev-parse "$ref^{commit}"). Publish enabled: $PUBLISH." >> "$GITHUB_STEP_SUMMARY"
 echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+echo "revision=$(git rev-parse "$ref^{commit}")" >> "$GITHUB_OUTPUT"

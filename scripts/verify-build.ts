@@ -95,9 +95,6 @@ function checkProduct(page: HTMLElement, product: Product) {
     links.store,
   ]);
   assert.deepEqual(texts(page, "h1"), [normalize(title)]);
-  assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
-    `https://black-hall.ru/products/${id}/`,
-  ]);
   assert.deepEqual(
     texts(page, ".description"),
     description.trim() ? [normalize(description)] : [],
@@ -155,8 +152,34 @@ function checkProduct(page: HTMLElement, product: Product) {
     assert.deepEqual(texts(page, ".gallery"), ["Фото пока нет"]);
 }
 
+const routes = new Set<string>();
 async function readPage(path: string) {
   const page = parse(await readFile(`dist/${path}`, "utf8"));
+  const url = "https://black-hall.ru/" + path.replace(/index\.html$/, "");
+  routes.add(url);
+  assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [url], path);
+  const title = texts(page, "title");
+  const description = attributes(page, 'meta[name="description"]', "content");
+  assert.ok(
+    title.length === 1 &&
+      title[0] &&
+      description.length === 1 &&
+      description[0]?.trim(),
+    path,
+  );
+  for (const [name, value] of [
+    ["url", url],
+    ["title", title[0]],
+    ["description", description[0]],
+  ] as const) {
+    assert.deepEqual(
+      attributes(page, `meta[property="og:${name}"]`, "content").map((v) =>
+        normalize(v ?? ""),
+      ),
+      [normalize(value!)],
+      path,
+    );
+  }
   assert.deepEqual(
     attributes(page, 'meta[name="robots"]', "content"),
     production ? [] : ["noindex, nofollow"],
@@ -168,7 +191,7 @@ async function readPage(path: string) {
     ...attributes(page, "[src]", "src"),
     ...attributes(page, "[href]"),
   ]) {
-    if (asset?.startsWith("/_astro/"))
+    if (asset?.startsWith("/") && !asset.split("#")[0].endsWith("/"))
       assert.ok((await stat(`dist${asset}`)).isFile(), asset);
   }
   for (const image of page.querySelectorAll("img")) {
@@ -216,9 +239,6 @@ const byId = new Map(
 const pages = new Map([["/", home]]);
 for (const path of ["/partners/", "/about/", "/stores/", "/brands/"]) {
   const page = await readPage(path.slice(1) + "index.html");
-  assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
-    "https://black-hall.ru" + path,
-  ]);
   pages.set(path, page);
 }
 for (const { path, adult, group } of [
@@ -228,9 +248,6 @@ for (const { path, adult, group } of [
 ]) {
   const page = await readPage(path.slice(1) + "index.html");
   assert.equal(!!page.querySelector("#age-notice"), adult);
-  assert.deepEqual(attributes(page, 'link[rel="canonical"]'), [
-    "https://black-hall.ru" + path,
-  ]);
   pages.set(path, page);
   const items = (listings[adult ? "/adult/" : "/catalog/"] ?? []).filter(
     (item) =>
@@ -262,9 +279,14 @@ for (const { path, adult, group } of [
   assert.equal(cards.length, items.length);
   items.forEach((product, i) => checkCard(cards[i], product));
 }
-for (const page of pages.values()) {
+function checkLinks(page: HTMLElement) {
   for (const href of attributes(page, "a")) {
-    if (!href || href.startsWith("mailto:")) continue;
+    assert.ok(href);
+    if (
+      href.startsWith("mailto:") ||
+      href.startsWith("https://www.wildberries.ru/")
+    )
+      continue;
     const [path, fragment] = href.split("#");
     const target = path ? pages.get(path) : page;
     assert.ok(
@@ -274,6 +296,7 @@ for (const page of pages.values()) {
     if (fragment) assert.ok(target?.querySelector("#" + fragment), href);
   }
 }
+for (const page of pages.values()) checkLinks(page);
 for (const product of products) {
   try {
     const detail = await readPage(`products/${product.id}/index.html`);
@@ -281,6 +304,7 @@ for (const product of products) {
       !!detail.querySelector("#age-notice"),
       catalogPath(product) === "/adult/",
     );
+    checkLinks(detail);
     checkProduct(detail, product);
     for (const related of detail.querySelectorAll(".related article")) {
       const item = byId.get(related.getAttribute("aria-labelledby") ?? "");
@@ -298,20 +322,21 @@ for (const product of products) {
 const sitemap = await readFile("dist/sitemap.xml", "utf8");
 const robots = await readFile("dist/robots.txt", "utf8");
 assert.equal(
-  robots.includes("Sitemap: https://black-hall.ru/sitemap.xml"),
-  production,
+  robots,
+  "User-agent: *\nAllow: /\n" +
+    (production ? "Sitemap: https://black-hall.ru/sitemap.xml\n" : ""),
 );
-for (const path of pages.keys())
-  assert.equal(
-    sitemap.includes("<loc>https://black-hall.ru" + path + "</loc>"),
-    production,
-  );
-const sitemapIds = [...sitemap.matchAll(/\/products\/(\d+)\/<\/loc>/g)]
-  .map((match) => match[1])
-  .sort();
-if (
-  JSON.stringify(sitemapIds) !== JSON.stringify(production ? expectedIds : [])
-) {
-  throw new Error("Sitemap does not match the indexing policy.");
-}
-console.log(`Verified ${expectedIds.length} generated product pages.`);
+assert.deepEqual(
+  [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort(),
+  production ? [...routes].sort() : [],
+);
+const files = await readdir("dist", { recursive: true });
+assert.deepEqual(
+  files.filter((f) => f.endsWith(".html")).sort(),
+  [...routes]
+    .map((url) => new URL(url).pathname.slice(1) + "index.html")
+    .sort(),
+);
+console.log(
+  `Verified ${routes.size} routes including ${expectedIds.length} product pages.`,
+);

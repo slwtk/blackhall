@@ -9,6 +9,9 @@ on:
       artifact_id:
         required: true
         type: string
+      baseline:
+        type: string
+        default: ""
       allow_empty_catalog:
         type: boolean
         default: false
@@ -20,7 +23,9 @@ jobs:
     name: Publish to Beget
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    outputs:
+      previous: ${{ steps.current.outputs.previous }}
     permissions:
       contents: read
       actions: read
@@ -32,13 +37,18 @@ jobs:
         shell: bash
     steps:
       - name: Check that the release is current
+        id: current
         env:
+          BASELINE: ${{ inputs.baseline }}
           ARTIFACT_ID: ${{ inputs.artifact_id }}
           REVISION: ${{ inputs.revision }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/blackhall-production" --jq '.[] | select(.ref=="refs/tags/blackhall-production") | .object.sha')
+          [[ -z "$BASELINE" || "$BASELINE" == "$previous" ]]
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
           head=$(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq '.commit.sha')
           if [[ "$REVISION" != "$head" || "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
             echo '::error::Dispatch a new production deployment from the current master revision.'
@@ -58,8 +68,10 @@ jobs:
           path: dist/
           digest-mismatch: error
 
-      - name: Publish verified files and reconcile managed product pages
+      - name: Publish verified files and verify managed routes
         env:
+          REVISION: ${{ inputs.revision }}
+          PREVIOUS: ${{ steps.current.outputs.previous }}
           ALLOW_EMPTY_CATALOG: ${{ inputs.allow_empty_catalog }}
           BEGET_HOST: ${{ vars.BEGET_HOST }}
           BEGET_USER: ${{ vars.BEGET_USER }}
@@ -95,45 +107,44 @@ jobs:
           ssh_options+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null)
           ssh_command="ssh -F /dev/null -i '$ssh_dir/key' -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15"
           ssh_command+=" -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=$ssh_dir/known_hosts' -o GlobalKnownHostsFile=/dev/null"
-          destination="$BEGET_USER@$BEGET_HOST:$deploy_path/"
-          rsync_options=(--checksum --timeout=60 --rsh="$ssh_command")
-          shopt -s nullglob
-          product_ids=()
-          for page in dist/products/*/index.html; do
-            directory=${page%/index.html}
-            product_ids+=("${directory##*/}")
-          done
-          if [[ ${#product_ids[@]} -eq 0 && "$ALLOW_EMPTY_CATALOG" != true ]]; then
-            echo '::error::The verified build has no published product pages.'
-            exit 1
-          fi
-          for id in "${product_ids[@]}"; do
-            if [[ ! "$id" =~ ^[1-9][0-9]{0,15}$ || ! -s "dist/products/$id/index.html" ]]; then
-              echo '::error::Invalid entry in the verified product manifest.'
-              exit 1
-            fi
-          done
-
-          manage_pages() {
-            ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" bash -s -- "$1" "$deploy_path" "${product_ids[@]}" < scripts/reconcile-product-pages.sh
+          release() {
+            ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" bash -s -- "$1" "$deploy_path" "$GITHUB_RUN_ID" "${@:2}" < scripts/reconcile-product-pages.sh
           }
-          manage_pages prepare
-          rsync "${rsync_options[@]}" --recursive --exclude='.*' --exclude='/index.html' -- dist/ "$destination"
-          rsync "${rsync_options[@]}" -- dist/index.html "$destination"
+          digest=$(cd dist; find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          release stage
+          destination="$BEGET_USER@$BEGET_HOST:${deploy_path%/*}/.blackhall-releases/$GITHUB_RUN_ID/site/"
+          rsync --recursive --timeout=60 --rsh="$ssh_command" -- dist/ "$destination"
 
-          response=$(mktemp "$RUNNER_TEMP/blackhall-index.XXXXXX")
-          trap 'rm -rf -- "$ssh_dir"; rm -f -- "$response"' EXIT
-          status=$(curl --fail --silent --show-error --compressed \
-            --location --max-redirs 3 --proto '=https' --proto-redir '=https' \
-            --retry 3 --retry-all-errors --retry-delay 3 --retry-max-time 60 \
-            --connect-timeout 10 --max-time 20 --header 'Cache-Control: no-cache' \
-            --output "$response" --write-out '%{http_code}' \
-            "https://black-hall.ru/?deploy=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}")
-          if [[ "$status" != 200 ]] || ! cmp -s dist/index.html "$response"; then
-            echo "::error::Expected HTTP 200 and the deployed index.html from black-hall.ru (HTTP $status)."
-            exit 1
-          fi
-          manage_pages finish
+          cleanup() {
+            status=$?
+            if (( status != 0 )); then
+              release restore || echo "::error::Check pending/live and recovery for $GITHUB_RUN_ID before retrying."
+            fi
+            rm -rf -- "$ssh_dir"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          release apply "$REVISION" "${PREVIOUS:-none}" "$digest" "$ALLOW_EMPTY_CATALOG"
+          shopt -s nullglob
+          probes=(index.html sitemap.xml robots.txt catalog/index.html adult/index.html)
+          for pattern in 'products/*' 'stores/*' 'brands/*' 'stores/*/adult' 'brands/*/adult'; do
+            for file in dist/$pattern/index.html; do
+              probes+=("${file#dist/}")
+              break
+            done
+          done
+          for file in "${probes[@]}"; do
+            status=$(curl --fail --silent --show-error --compressed --proto '=https' \
+              --retry 2 --retry-all-errors --retry-delay 2 --retry-max-time 30 \
+              --connect-timeout 10 --max-time 15 --header 'Cache-Control: no-cache' \
+              --output "$ssh_dir/response" --write-out '%{http_code}' \
+              "https://black-hall.ru/${file%index.html}?deploy=$GITHUB_RUN_ID")
+            [[ "$status" == 200 ]] && cmp -s "dist/$file" "$ssh_dir/response" || {
+              echo "::error::HTTPS verification failed for $file"
+              exit 1
+            }
+          done
+          release finish
 
   record:
     needs: deploy
@@ -145,8 +156,11 @@ jobs:
         with:
           ref: ${{ inputs.revision }}
       - name: Mark only a successfully verified publication
+        env:
+          PREVIOUS: ${{ needs.deploy.outputs.previous }}
         run: |
           set -euo pipefail
           ref=refs/tags/blackhall-production
-          previous=$(git ls-remote --refs origin "$ref" | cut -f1)
-          git push --force-with-lease="$ref:$previous" origin "HEAD:$ref"
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          git push --force-with-lease="$ref:$PREVIOUS" origin "HEAD:$ref"
+          [[ $(git ls-remote --refs origin "$ref" | cut -f1) == "$(git rev-parse HEAD)" ]]
