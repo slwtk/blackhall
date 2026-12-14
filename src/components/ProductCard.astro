@@ -1,12 +1,14 @@
 ---
 import type { Product } from "../data/catalog";
-import { productUrl } from "../data/shop";
-import { productLabel } from "../data/products";
+import { displayName } from "../data/display";
+import { productLabel, shopName } from "../data/products";
+import { productLinks } from "../data/collections";
 import Photo from "./Photo.astro";
 interface Props {
   product: Product;
 }
 const { product } = Astro.props;
+const links = productLinks(product);
 const label = productLabel(product);
 const image = product.photos[0];
 const details = `/products/${product.id}/`;
@@ -21,45 +23,48 @@ const heading = `product-${product.id}`;
     <h3 id={heading}>{label}</h3>
   </a>
   <p class="card-description">
-    {[product.brand, product.category]
-      .filter((value) => value.trim())
-      .join(" · ")}
+    {links.brand && (
+      <>
+        <a href={links.brand}>{displayName(product.brand)}</a>
+        {" · "}
+      </>
+    )}
+    <a href={links.store}>{shopName(product)}</a>
   </p>
-  <a
-    class="button details-link"
-    href={details}
-    aria-label={`Подробнее о товаре: ${label}`}
-  >
-    Подробнее о товаре
-  </a>
-  <a
-    class="text-link wb-button"
-    href={productUrl(product.id)}
-    target="_blank"
-    rel="noopener noreferrer"
-    aria-label={`Смотреть на Wildberries: ${label}`}
-  >
-    Смотреть на Wildberries
-  </a>
 </article>
 <style>
   .product-card {
     display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 5;
     min-width: 0;
+    align-content: start;
+  }
+  :global(.related) .product-card {
+    grid-row: span 3;
     padding-bottom: 32px;
   }
   .card-link {
     display: grid;
-    grid-template-rows: subgrid;
-    grid-row: span 2;
+    align-content: start;
+  }
+  .card-link:is(:hover, :focus-visible, :active) {
+    text-decoration: none;
+  }
+  .card-link:is(:focus-visible, :active) h3 {
+    text-decoration: underline;
+    text-underline-offset: 0.14em;
+  }
+  @media (hover: hover) {
+    .card-link:hover h3 {
+      text-decoration: underline;
+      text-underline-offset: 0.14em;
+    }
   }
   .card-photo {
     aspect-ratio: 3 / 4;
     width: 100%;
     background: var(--color-surface);
     overflow: hidden;
+    border-radius: 10px;
     display: grid;
     place-items: center;
   }
@@ -69,42 +74,23 @@ const heading = `product-${product.id}`;
     object-fit: contain;
   }
   h3 {
-    font-family: var(--font-display);
-    font-size: clamp(1.9rem, 2.5vw, 2.35rem);
-    font-weight: 500;
-    line-height: 1.08;
-    margin-top: 16px;
-    padding-right: 8px;
-    padding-bottom: 6px;
+    font-family: var(--font-sans);
+    font-size: clamp(0.88rem, 1.12vw, 1rem);
+    font-weight: 700;
+    line-height: 1.4;
+    margin-top: 12px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+  .card-description a {
+    text-underline-offset: 0.15em;
   }
   .card-description {
     color: var(--color-muted);
-    padding-top: 6px;
-    padding-bottom: 12px;
-    line-height: 1.6;
-  }
-  .details-link {
-    width: 100%;
-    align-self: end;
-    background: transparent;
-    color: var(--color-ink);
-    border: 1px solid var(--color-secondary);
-  }
-  .details-link:hover {
-    color: var(--color-paper);
-    background: var(--color-secondary);
-  }
-  .wb-button {
-    justify-content: center;
     margin-top: 6px;
-    align-self: end;
-  }
-  @media (hover: hover) {
-    .card-link:hover {
-      text-decoration: none;
-    }
-    .card-link:hover h3 {
-      color: var(--color-secondary);
-    }
+    font-size: 0.82rem;
+    line-height: 1.45;
   }
 </style>

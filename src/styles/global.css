@@ -36,13 +36,13 @@
 }
 
 @theme {
-  --color-paper: #faf8f4;
-  --color-surface: #eee7dc;
+  --color-paper: #f8f7f4;
+  --color-surface: #ffffff;
   --color-accent: #d5c5b2;
   --color-secondary: #77583f;
-  --color-ink: #302820;
-  --color-muted: #625448;
-  --color-rule: #d9d0c5;
+  --color-ink: #24201c;
+  --color-muted: #68625c;
+  --color-rule: #e1dad2;
   --color-inverse: #554b40;
   --color-inverse-accent: #e3d4c0;
   --font-sans: "Manrope", sans-serif;
@@ -51,7 +51,7 @@
 
 :root {
   --gutter: 20px;
-  --container-max: 1296px;
+  --container-max: 1440px;
   --section-space: clamp(52px, 7vw, 104px);
   color-scheme: light;
   background: var(--color-paper);
@@ -133,8 +133,8 @@ img {
   font-family: var(--font-display);
   font-size: clamp(1.85rem, 3.5vw, 2.375rem);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
-  font-weight: 500;
+  letter-spacing: -0.035em;
+  font-weight: 700;
   text-decoration: none;
   line-height: 1;
   white-space: nowrap;
@@ -144,6 +144,7 @@ img {
   align-items: center;
   justify-content: center;
   gap: 16px;
+  border-radius: 10px;
   min-height: 48px;
   padding: 12px 20px;
   background: var(--color-ink);
@@ -197,4 +198,11 @@ img {
   :root {
     --gutter: 56px;
   }
+}
+.wordmark sup,
+h1 sup {
+  font: 500 0.38em var(--font-sans);
+  vertical-align: super;
+  position: static;
+  letter-spacing: 0;
 }

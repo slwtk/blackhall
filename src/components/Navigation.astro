@@ -1,0 +1,18 @@
+---
+const links = [
+  ["/catalog/", "Каталог"],
+  ["/stores/", "Магазины"],
+  ["/brands/", "Бренды"],
+  ["/about/", "О проекте"],
+  ["/partners/", "Партнёрам"],
+];
+---
+
+{links.map(([href, label]) => (
+  <a
+    href={href}
+    aria-current={Astro.url.pathname === href ? "page" : undefined}
+  >
+    {label}
+  </a>
+))}

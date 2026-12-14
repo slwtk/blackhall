@@ -1,16 +1,30 @@
 name: Synchronize Wildberries catalogue
 
-on: workflow_dispatch
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Check changes without updating master or production
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+  actions: read
+
+# Manual production releases use the same lock, including the release marker.
+concurrency:
+  group: blackhall-production
+  cancel-in-progress: false
 
 jobs:
-  sync:
-    if: github.ref == 'refs/heads/master'
+  config:
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || vars.WB_SCHEDULE_ENABLED == 'true')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    environment: wb-sync
+    outputs:
+      profiles: ${{ steps.config.outputs.profiles }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -20,19 +34,160 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run sync:wb
+      - name: Require a fresh run for a complete set of exports
+        if: github.run_attempt != 1
+        run: |
+          echo "::error::Use Run workflow instead of re-running old jobs."
+          exit 1
+      - id: config
+        run: node scripts/wb/automation.ts profiles
         env:
-          WB_BABY_HALL_SID: ${{ vars.WB_BABY_HALL_SID }}
-          WB_BABY_HALL_TOKEN: ${{ secrets.WB_BABY_HALL_TOKEN }}
-          # Optional storefront link. An unset variable resolves to an empty string.
-          WB_FIRE_DESIRE_SELLER_ID: ${{ vars.WB_FIRE_DESIRE_SELLER_ID }}
-          WB_FIRE_DESIRE_SID: ${{ vars.WB_FIRE_DESIRE_SID }}
-          WB_FIRE_DESIRE_TOKEN: ${{ secrets.WB_FIRE_DESIRE_TOKEN }}
-      - run: npm run build
+          WB_SELLERS: ${{ vars.WB_SELLERS }}
+
+  fetch:
+    needs: config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: wb-sync
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJSON(needs.config.outputs.profiles) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: node scripts/wb/automation.ts fetch
         env:
-          BLACKHALL_MODE: production
+          WB_SELLERS: ${{ needs.config.outputs.profiles }}
+          WB_SID: ${{ matrix.profile.sid }}
+          WB_TOKEN: ${{ secrets[matrix.profile.tokenEnv] }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: catalog
-          path: src/data/catalog.json
+          name: wb-part-${{ matrix.profile.sid }}
+          path: ${{ matrix.profile.sid }}.json
           if-no-files-found: error
+          retention-days: 1
+
+  compare:
+    needs: [config, fetch]
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+      artifact: ${{ steps.candidate.outputs.artifact-id }}
+      baseline: ${{ steps.baseline.outputs.revision }}
+      publish: ${{ steps.baseline.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: wb-part-*
+          merge-multiple: true
+          path: parts
+          digest-mismatch: error
+      - id: baseline
+        env:
+          PUBLISH: ${{ vars.WB_AUTO_PUBLISH == 'true' && (github.event_name == 'schedule' || !inputs.check_only) }}
+        run: bash scripts/wb/baseline.sh
+      - id: compare
+        run: node scripts/wb/automation.ts compare
+        env:
+          WB_SELLERS: ${{ needs.config.outputs.profiles }}
+          WB_MAX_REMOVAL_PERCENT: ${{ vars.WB_MAX_REMOVAL_PERCENT }}
+      - id: candidate
+        if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: catalog
+          path: candidate/catalog.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require the exact catalogue artifact for CI
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          ARTIFACT_ID: ${{ steps.candidate.outputs.artifact-id }}
+        run: '[[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]'
+
+  verify:
+    needs: compare
+    if: needs.compare.outputs.changed == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      catalog_artifact: ${{ needs.compare.outputs.artifact }}
+      publish_artifact: ${{ needs.compare.outputs.publish == 'true' }}
+
+  save:
+    needs: [compare, verify]
+    if: needs.compare.outputs.changed == 'true' && needs.compare.outputs.publish == 'true' && needs.verify.result == 'success' && vars.WB_AUTO_PUBLISH == 'true' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      revision: ${{ steps.save.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.compare.outputs.artifact }}
+          path: src/data
+          digest-mismatch: error
+      - id: save
+        run: |
+          set -euo pipefail
+          test -s src/data/catalog.json
+          git add -- src/data/catalog.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update verified Wildberries catalogue'
+            git push origin HEAD:refs/heads/master
+          fi
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: [compare, verify, save]
+    if: needs.save.result == 'success' && vars.WB_AUTO_PUBLISH == 'true'
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/publish.yml
+    with:
+      baseline: ${{ needs.compare.outputs.baseline }}
+      revision: ${{ needs.save.outputs.revision }}
+      artifact_id: ${{ needs.verify.outputs.artifact_id }}
+
+  notify:
+    if: failure()
+    needs: [config, fetch, compare, verify, save, publish]
+    permissions:
+      issues: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Report failure in GitHub Issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: config=${{ needs.config.result }} fetch=${{ needs.fetch.result }} compare=${{ needs.compare.result }} CI=${{ needs.verify.result }} save=${{ needs.save.result }} publish=${{ needs.publish.result }}
+        run: |
+          set -euo pipefail
+          title="Black Hall — сбой обновления WB"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "::error::$title — $url"
+          message="$STATUS — $url"
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --json number,title --jq '.[] | select(.title=="Black Hall — сбой обновления WB") | .number' | head -1)
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$message"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$message"
+          fi

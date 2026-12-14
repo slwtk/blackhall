@@ -1,0 +1,166 @@
+name: Publish verified Black Hall build
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+      artifact_id:
+        required: true
+        type: string
+      baseline:
+        type: string
+        default: ""
+      allow_empty_catalog:
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Publish to Beget
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      previous: ${{ steps.current.outputs.previous }}
+    permissions:
+      contents: read
+      actions: read
+    environment:
+      name: production
+      url: https://black-hall.ru/
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check that the release is current
+        id: current
+        env:
+          BASELINE: ${{ inputs.baseline }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          REVISION: ${{ inputs.revision }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/blackhall-production" --jq '.[] | select(.ref=="refs/tags/blackhall-production") | .object.sha')
+          [[ -z "$BASELINE" || "$BASELINE" == "$previous" ]]
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+          head=$(gh api "repos/$GITHUB_REPOSITORY/branches/master" --jq '.commit.sha')
+          if [[ "$REVISION" != "$head" || "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo '::error::Dispatch a new production deployment from the current master revision.'
+            exit 1
+          fi
+
+      - name: Check out deploy helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+
+      - name: Download verified site build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          path: dist/
+          digest-mismatch: error
+
+      - name: Publish verified files and verify managed routes
+        env:
+          REVISION: ${{ inputs.revision }}
+          PREVIOUS: ${{ steps.current.outputs.previous }}
+          ALLOW_EMPTY_CATALOG: ${{ inputs.allow_empty_catalog }}
+          BEGET_HOST: ${{ vars.BEGET_HOST }}
+          BEGET_USER: ${{ vars.BEGET_USER }}
+          BEGET_DEPLOY_PATH: ${{ vars.BEGET_DEPLOY_PATH }}
+          BEGET_SSH_PRIVATE_KEY: ${{ secrets.BEGET_SSH_PRIVATE_KEY }}
+          BEGET_SSH_KNOWN_HOSTS: ${{ secrets.BEGET_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [[ ! -s dist/index.html ]]; then
+            echo '::error::The verified build must contain the home page.'
+            exit 1
+          fi
+          if [[ ! "$BEGET_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ || ! "$BEGET_USER" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then
+            echo '::error::Configure BEGET_HOST and BEGET_USER as an SSH hostname and username.'
+            exit 1
+          fi
+          deploy_path=${BEGET_DEPLOY_PATH%/}
+          if [[ "$deploy_path" != /home/d/druskite/blackhall/public_html ]]; then
+            echo '::error::BEGET_DEPLOY_PATH must match the Black Hall document root.'
+            exit 1
+          fi
+          : "${BEGET_SSH_PRIVATE_KEY:?Configure the BEGET_SSH_PRIVATE_KEY environment secret}"
+          : "${BEGET_SSH_KNOWN_HOSTS:?Configure the BEGET_SSH_KNOWN_HOSTS environment secret}"
+
+          umask 077
+          ssh_dir=$(mktemp -d "$RUNNER_TEMP/beget-ssh.XXXXXX")
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          printf '%s\n' "$BEGET_SSH_PRIVATE_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$BEGET_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          unset BEGET_SSH_PRIVATE_KEY BEGET_SSH_KNOWN_HOSTS
+
+          ssh_options=(-F /dev/null -i "$ssh_dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15)
+          ssh_options+=(-o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null)
+          ssh_command="ssh -F /dev/null -i '$ssh_dir/key' -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15"
+          ssh_command+=" -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=$ssh_dir/known_hosts' -o GlobalKnownHostsFile=/dev/null"
+          release() {
+            ssh "${ssh_options[@]}" -- "$BEGET_USER@$BEGET_HOST" bash -s -- "$1" "$deploy_path" "$GITHUB_RUN_ID" "${@:2}" < scripts/reconcile-product-pages.sh
+          }
+          digest=$(cd dist; find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          release stage
+          destination="$BEGET_USER@$BEGET_HOST:${deploy_path%/*}/.blackhall-releases/$GITHUB_RUN_ID/site/"
+          rsync --recursive --timeout=60 --rsh="$ssh_command" -- dist/ "$destination"
+
+          cleanup() {
+            status=$?
+            if (( status != 0 )); then
+              release restore || echo "::error::Check pending/live and recovery for $GITHUB_RUN_ID before retrying."
+            fi
+            rm -rf -- "$ssh_dir"
+            exit "$status"
+          }
+          trap cleanup EXIT
+          release apply "$REVISION" "${PREVIOUS:-none}" "$digest" "$ALLOW_EMPTY_CATALOG"
+          shopt -s nullglob
+          probes=(index.html sitemap.xml robots.txt catalog/index.html adult/index.html)
+          for pattern in 'products/*' 'stores/*' 'brands/*' 'stores/*/adult' 'brands/*/adult'; do
+            for file in dist/$pattern/index.html; do
+              probes+=("${file#dist/}")
+              break
+            done
+          done
+          for file in "${probes[@]}"; do
+            status=$(curl --fail --silent --show-error --compressed --proto '=https' \
+              --retry 2 --retry-all-errors --retry-delay 2 --retry-max-time 30 \
+              --connect-timeout 10 --max-time 15 --header 'Cache-Control: no-cache' \
+              --output "$ssh_dir/response" --write-out '%{http_code}' \
+              "https://black-hall.ru/${file%index.html}?deploy=$GITHUB_RUN_ID")
+            [[ "$status" == 200 ]] && cmp -s "dist/$file" "$ssh_dir/response" || {
+              echo "::error::HTTPS verification failed for $file"
+              exit 1
+            }
+          done
+          release finish
+
+  record:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.revision }}
+      - name: Mark only a successfully verified publication
+        env:
+          PREVIOUS: ${{ needs.deploy.outputs.previous }}
+        run: |
+          set -euo pipefail
+          ref=refs/tags/blackhall-production
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          git push --force-with-lease="$ref:$PREVIOUS" origin "HEAD:$ref"
+          [[ $(git ls-remote --refs origin "$ref" | cut -f1) == "$(git rev-parse HEAD)" ]]

@@ -1,0 +1,147 @@
+---
+import { Content } from "../../design/content/partners.md";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+---
+
+<BaseLayout
+  title="Партнёрам — размещение товаров на Black Hall®"
+  description="Как разместить товары на витрине Black Hall®. Преимущества, этапы подключения и условия сотрудничества для ИП и юридических лиц."
+>
+  <Header />
+  <main id="main" tabindex="-1">
+    <article class="page-width partners">
+      <Content />
+    </article>
+  </main>
+  <Footer />
+</BaseLayout>
+
+<style>
+  .partners {
+    --space: clamp(40px, 5vw, 76px);
+    --inset: clamp(20px, 2.5vw, 40px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--space);
+    line-height: 1.7;
+  }
+  .partners :global(h1) {
+    font-size: clamp(2.65rem, 5.3vw, 5rem);
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  .partners :global(h2) {
+    font-size: clamp(2.25rem, 3.4vw, 3.4rem);
+    text-wrap: balance;
+    margin-top: var(--space);
+  }
+  .partners :global(p) {
+    margin-top: 20px;
+    text-wrap: pretty;
+  }
+  .partners :global(h1 + p) {
+    font-size: clamp(1rem, 1.3vw, 1.2rem);
+  }
+  .partners :global(ul),
+  .partners :global(ol) {
+    display: grid;
+    gap: 16px;
+    margin-top: 28px;
+  }
+  .partners :global(ul li) {
+    background: var(--color-surface);
+    border-radius: 12px;
+    padding: var(--inset);
+  }
+  .partners :global(strong) {
+    display: block;
+    font-size: clamp(1.12rem, 1.55vw, 1.45rem);
+    line-height: 1.3;
+    margin-bottom: 12px;
+  }
+  .partners :global(ol) {
+    counter-reset: step;
+  }
+  .partners :global(ol li) {
+    counter-increment: step;
+    display: flex;
+    gap: 18px;
+    border-top: 1px solid var(--color-accent);
+    padding-top: 16px;
+    font-weight: 600;
+  }
+  .partners :global(ol li::before) {
+    content: counter(step, decimal-leading-zero) / "";
+    flex: none;
+    white-space: nowrap;
+    min-width: 1.15em;
+    font: 500 2.75rem/1 var(--font-display);
+    color: var(--color-secondary);
+  }
+  .partners :global(h2:last-of-type),
+  .partners :global(p:last-child) {
+    background: var(--color-inverse);
+    color: var(--color-surface);
+    padding: var(--inset);
+    border-radius: 12px 12px 0 0;
+  }
+  .partners :global(p:last-child) {
+    margin-top: 0;
+    padding-top: 0;
+    border-radius: 0 0 12px 12px;
+  }
+  .partners :global(a) {
+    color: var(--color-inverse-accent);
+    text-decoration: underline;
+    font-weight: 700;
+    outline-color: currentColor;
+  }
+  @media (min-width: 720px) {
+    .partners :global(ul),
+    .partners :global(ol) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .partners {
+      grid-template-columns: 46% 54%;
+    }
+    .partners :global(h1),
+    .partners :global(h2) {
+      padding-right: var(--inset);
+    }
+    .partners :global(p) {
+      margin-top: var(--space);
+    }
+    .partners :global(h1 + p) {
+      margin-top: 0;
+      align-self: center;
+    }
+    .partners :global(h2:has(+ ul)),
+    .partners :global(h2:has(+ ol)),
+    .partners :global(ul),
+    .partners :global(ol) {
+      grid-column: 1 / -1;
+    }
+    .partners :global(ol) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .partners :global(ol li) {
+      flex-direction: column;
+    }
+    .partners :global(h2:last-of-type) {
+      display: flex;
+      align-items: center;
+      border-radius: 12px 0 0 12px;
+    }
+    .partners :global(p:last-child) {
+      margin-top: var(--space);
+      padding: var(--inset) var(--inset) var(--inset) 0;
+      border-radius: 0 12px 12px 0;
+      font-size: 1.125rem;
+    }
+  }
+</style>

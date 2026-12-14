@@ -17,25 +17,35 @@ export async function syncCatalog(
   }: { path?: string; env?: NodeJS.ProcessEnv } & RequestOptions = {},
 ) {
   const configured = sellerList.parse(sellers);
+  return writeCatalog(path, async () => {
+    const products: Product[] = [];
+    for (const seller of configured) {
+      const token = env[seller.tokenEnv]?.trim();
+      if (!token)
+        throw new Error(`Set ${seller.tokenEnv} for synchronization.`);
+      try {
+        for (const product of await fetchCatalog(token, seller, options))
+          products.push(product);
+      } catch (error) {
+        throw new Error(
+          `${seller.tokenEnv}: ${error instanceof Error ? error.message : "WB synchronization failed."}`,
+        );
+      }
+    }
+    return products;
+  });
+}
+
+// The lock covers fetching, validation and the atomic replacement.
+export async function writeCatalog(
+  path: string,
+  load: () => Promise<Product[]>,
+) {
   const temporary = `${path}.tmp`;
-  // Exclusive creation also serializes writers from the first request to rename.
   const file = await open(temporary, "wx");
   try {
     try {
-      const products: Product[] = [];
-      for (const seller of configured) {
-        const token = env[seller.tokenEnv]?.trim();
-        if (!token)
-          throw new Error(`Set ${seller.tokenEnv} for synchronization.`);
-        try {
-          for (const product of await fetchCatalog(token, seller, options))
-            products.push(product);
-        } catch (error) {
-          throw new Error(
-            `${seller.tokenEnv}: ${error instanceof Error ? error.message : "WB synchronization failed."}`,
-          );
-        }
-      }
+      const products = await load();
       const catalog = catalogSchema.parse({
         products: products.sort((a, b) => a.id - b.id),
       });

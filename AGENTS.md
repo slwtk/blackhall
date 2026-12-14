@@ -2,7 +2,9 @@
 
 ## Source of truth
 
-- Follow SPEC.md for product and implementation requirements.
+- Follow SPEC.md for the implemented product and technical contract.
+- Before further development, read design/ROADMAP.md, design/REQUIREMENTS.md, design/DESIGN.md and design/RELEASE_CHECKLIST.md. Consult the approved reference and copy in design/references/ and design/content/ for the affected pages.
+- Update design/ROADMAP.md after completing each stage with its outcome, outstanding decisions and next acceptance criteria.
 - Wildberries supplies product data. Sync writes the public contract in `src/data/catalog.json`. Astro reads that file during static generation.
 - Preserve the original product copy, characteristic values, photo order and public routes. Use the supplied CDN URLs.
 - Verify assumptions against the existing repository.

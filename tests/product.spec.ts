@@ -1,9 +1,10 @@
 import { expect, test } from "./fixtures";
 import AxeBuilder from "@axe-core/playwright";
-import { categoryId, products, productLabel } from "../src/data/products";
+import { catalogPath, products, productLabel } from "../src/data/products";
 
 const product =
-  products.find(({ photos }) => photos.length > 1) ?? products.at(0);
+  products.find((p) => catalogPath(p) === "/catalog/" && p.photos.length > 1) ??
+  products.find((p) => catalogPath(p) === "/catalog/");
 const pagePath = product ? `/products/${product.id}/` : undefined;
 
 for (const width of [390, 1440]) {
@@ -12,7 +13,7 @@ for (const width of [390, 1440]) {
     context,
   }) => {
     if (!product || !pagePath) {
-      test.skip(true, "The public catalogue is empty");
+      test.skip(true, "The general catalogue is empty");
       return;
     }
     await page.setViewportSize({ width, height: 900 });
@@ -21,22 +22,31 @@ for (const width of [390, 1440]) {
     page.on("response", (response) => {
       if (response.status() >= 400) failures.push(response.url());
     });
-    await page.goto("/#catalog");
+    await page.goto(catalogPath(product) + "?q=" + product.id);
     await page.locator(`a.card-link[href="${pagePath}"]`).click();
     await expect(page).toHaveURL(new RegExp(`${pagePath}$`));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
       productLabel(product),
     );
-    if (product.description.trim())
-      await expect(page.locator(".description")).toHaveText(
-        product.description,
-      );
+    await expect(page.locator(".product-info details[open]")).toHaveCount(0);
+    if (product.description.trim()) {
+      const description = page.locator(".description");
+      await expect(description).toBeHidden();
+      await page.locator("#description-title").press("Enter");
+      await expect(description).toBeVisible();
+      await expect(description).toHaveText(product.description);
+    }
     const fields = product.characteristics
       .map((field) => ({
         ...field,
         values: field.values.filter((value) => String(value).trim()),
       }))
       .filter((field) => field.name.trim() && field.values.length);
+    if (fields.length) {
+      await expect(page.locator(".product-info dl")).toBeHidden();
+      await page.locator("#properties-title").click();
+      await expect(page.locator(".product-info dl")).toBeVisible();
+    }
     await expect(page.locator(".product-info dt")).toHaveText(
       fields.map((field) => field.name),
     );
@@ -105,7 +115,7 @@ for (const width of [390, 1440]) {
         .getByRole("navigation", { name: "Путь к товару" })
         .getByRole("link", { name: "Каталог" })
         .click();
-      await expect(page).toHaveURL(/\/#catalog$/);
+      await expect(page).toHaveURL(new RegExp(catalogPath(product) + "$"));
       return;
     }
     await page
@@ -113,10 +123,19 @@ for (const width of [390, 1440]) {
       .getByRole("link", { name: category })
       .click();
     await expect(page).toHaveURL(
-      new RegExp(`/#category-${categoryId(category)}$`),
+      (url) =>
+        url.pathname === catalogPath(product) &&
+        url.searchParams.get("category") === category,
     );
     await expect(page.getByRole("article")).toHaveCount(
-      products.filter((item) => item.category === category).length,
+      Math.min(
+        24,
+        products.filter(
+          (item) =>
+            item.category === category &&
+            catalogPath(item) === catalogPath(product),
+        ).length,
+      ),
     );
   });
 }

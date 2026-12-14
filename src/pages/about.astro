@@ -1,0 +1,124 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.astro";
+import Arrow from "../components/Arrow.astro";
+---
+
+<BaseLayout
+  title="О проекте — Black Hall®"
+  description="Как устроена витрина Black Hall®, где найти товары разных брендов и как оформить заказ на Wildberries."
+>
+  <Header />
+  <main id="main" class="page-width" tabindex="-1">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">О проекте</p>
+        <h1>
+          Black Hall<sup>®</sup>
+        </h1>
+        <p>
+          Black Hall® объединяет магазины и бренды на одной витрине. Здесь можно
+          найти товар, рассмотреть фотографии и сравнить характеристики.
+        </p>
+        <a class="button" href="/catalog/">
+          Перейти в каталог <Arrow />
+        </a>
+      </div>
+      <img src="/images/editorial/home.webp" width="1200" height="630" alt="" />
+    </section>
+    <div class="guide">
+      <section>
+        <h2>Как выбрать</h2>
+        <p>
+          Начните с <a href="/brands/">бренда</a> или{" "}
+          <a href="/stores/">магазина</a>. В каталоге можно уточнить категорию и
+          найти товар по названию или артикулу Wildberries.
+        </p>
+      </section>
+      <section>
+        <h2>Как купить</h2>
+        <p>
+          Откройте страницу товара и перейдите на Wildberries. Там можно узнать
+          цену, проверить наличие и оформить заказ.
+        </p>
+      </section>
+      <section>
+        <h2>Для продавцов</h2>
+        <p>
+          Чтобы представить свои товары на витрине Black Hall®, ознакомьтесь с
+          условиями размещения.
+        </p>
+        <a class="text-link" href="/partners/">
+          Партнёрам <Arrow />
+        </a>
+      </section>
+    </div>
+  </main>
+  <Footer />
+</BaseLayout>
+<style>
+  main {
+    padding-block: clamp(28px, 4vw, 70px) var(--section-space);
+  }
+  .intro,
+  .guide {
+    display: grid;
+    gap: clamp(28px, 4vw, 68px);
+  }
+  .intro {
+    align-items: center;
+  }
+  h1 {
+    font-size: clamp(3.6rem, 6.6vw, 7rem);
+    margin-block: 14px 22px;
+  }
+  p:not(.eyebrow) {
+    color: var(--color-muted);
+    max-width: 49ch;
+  }
+  .intro p:not(.eyebrow) {
+    font-size: clamp(1rem, 1.35vw, 1.25rem);
+  }
+  .button {
+    margin-top: 28px;
+  }
+  img {
+    width: 100%;
+    aspect-ratio: 3/2;
+    object-fit: cover;
+    object-position: 70% center;
+    border-radius: clamp(68px, 10vw, 160px) 12px 12px 12px;
+  }
+  .guide {
+    margin-top: clamp(40px, 6vw, 96px);
+  }
+  .guide section {
+    border-top: 1px solid var(--color-rule);
+    padding-top: 24px;
+  }
+  h2 {
+    font-size: clamp(2rem, 3vw, 3rem);
+    margin-bottom: 16px;
+  }
+  .guide a {
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .text-link {
+    margin-top: 10px;
+    gap: 8px;
+  }
+  @media (min-width: 768px) {
+    .intro {
+      grid-template-columns: 0.85fr 1.15fr;
+    }
+    .guide {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    img {
+      height: 100%;
+    }
+  }
+</style>

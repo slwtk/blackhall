@@ -1,0 +1,140 @@
+---
+import { existsSync } from "node:fs";
+import { stores } from "../data/collections";
+import { countLabel } from "../data/display";
+import Arrow from "./Arrow.astro";
+interface Props {
+  heading?: "h2" | "h3";
+}
+const { heading: Heading = "h3" } = Astro.props;
+---
+
+<div class="stores">
+  {[...stores.values()]
+    .sort((a, b) => a.name.localeCompare(b.name, "ru"))
+    .map((shop) => {
+      const banner = `/images/editorial/stores/${shop.id}.webp`;
+      return (
+        <a href={shop.href}>
+          {existsSync("public" + banner) && (
+            <img src={banner} alt="" width="1800" height="500" loading="lazy" />
+          )}
+          <div>
+            <Heading class="store-title">
+              <span class="store-name">{shop.name}</span>
+              {!shop.items.length && " · 18+"}
+            </Heading>
+            <span>
+              {countLabel(shop.items.length + shop.restricted.length)} на
+              витрине
+            </span>
+          </div>
+          <i>
+            <Arrow />
+          </i>
+        </a>
+      );
+    })}
+</div>
+<style>
+  .stores {
+    display: grid;
+    gap: clamp(12px, 1.4vw, 24px);
+    margin-top: clamp(18px, 1.8vw, 28px);
+  }
+  .stores a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(18px, 1.7vw, 28px);
+    border-radius: 12px;
+  }
+  .stores div > span {
+    font-size: clamp(0.85rem, 1.1vw, 1rem);
+    margin-top: 8px;
+    display: block;
+  }
+  .stores a {
+    min-height: 146px;
+    background: linear-gradient(105deg, #ede3d6, #f3ece4 55%, #decebb);
+  }
+  .stores img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
+    mask-image: linear-gradient(90deg, transparent 46%, black 82%);
+    z-index: -1;
+  }
+  .stores a:has(img) div {
+    max-width: 55%;
+  }
+  .stores a:not(:has(img)):before {
+    content: "";
+    position: absolute;
+    width: 60%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    right: -10%;
+    top: 5%;
+    background: repeating-radial-gradient(
+      circle,
+      transparent 0 8px,
+      #89694722 9px 10px
+    );
+    z-index: -1;
+  }
+  .stores a:nth-child(even) {
+    background: linear-gradient(110deg, #352a25, #574940);
+    color: white;
+  }
+  .stores a:nth-child(even):before {
+    opacity: 0.8;
+    filter: brightness(2);
+  }
+  .stores .store-title {
+    font: 600 clamp(2rem, 3vw, 2.7rem)/1 var(--font-display);
+    letter-spacing: -0.03em;
+  }
+  .stores i {
+    margin: 0;
+    flex-shrink: 0;
+  }
+  i {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+
+    border-radius: 50%;
+    background: #fffafaeb;
+    color: var(--color-ink);
+  }
+
+  @media (hover: hover) {
+    a:hover {
+      text-decoration: none;
+    }
+    a:hover i {
+      background: var(--color-ink);
+      color: white;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    i {
+      transition:
+        background-color 0.16s,
+        color 0.16s;
+    }
+  }
+  @media (min-width: 650px) {
+    .stores {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>
