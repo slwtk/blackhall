@@ -175,3 +175,73 @@ esac
     "refs/tags/blackhall-production:src/data/catalog.json",
   );
 });
+
+test("comparison ignores WB permutations without mutating either catalogue", async (t) => {
+  const { products } = await fixture(t);
+  const item: Product = {
+    ...products[0],
+    characteristics: [
+      { name: "Размер", values: [2, "2", 1, 2] },
+      { name: "Цвет", values: ["синий", "белый"] },
+      { name: "Размер", values: [3] },
+    ],
+    photos: [
+      { url: "https://basket-01.wb.ru/2.webp" },
+      { url: "https://basket-01.wb.ru/1.webp" },
+    ],
+  };
+  const before = [item, products[1]];
+  const after = structuredClone(before).reverse();
+  const candidate = after[1];
+  candidate.characteristics.reverse();
+  for (const field of candidate.characteristics) field.values.reverse();
+  const snapshot = structuredClone([before, after]);
+  assert.equal(compareCatalogs(before, after).changed, false);
+  assert.deepEqual([before, after], snapshot);
+
+  for (const change of [
+    (p: Product) => (p.characteristics[0].name = "Длина"),
+    (p: Product) => (p.characteristics[0].values[0] = 4),
+    (p: Product) => (p.characteristics[0].values[0] = "3"),
+    (p: Product) => p.characteristics[2].values.pop(),
+    (p: Product) => p.characteristics.push(p.characteristics[0]),
+    (p: Product) => p.characteristics.pop(),
+    (p: Product) => p.photos.reverse(),
+    (p: Product) =>
+      (p.photos[0].thumbnailUrl = "https://basket-01.wb.ru/thumb.webp"),
+  ]) {
+    const changed = structuredClone(after);
+    change(changed[1]);
+    assert.equal(
+      compareCatalogs(before, changed).changed,
+      true,
+      change.toString(),
+    );
+  }
+});
+
+test("reordered WB fields skip the candidate, a real change preserves WB order on disk", async (t) => {
+  const { products, baseline, output, part, run } = await fixture(t);
+  const fields = [
+    { name: "Цвет", values: ["синий", "белый"] },
+    { name: "Вес", values: [30, 20] },
+  ];
+  products[0].characteristics = fields;
+  await writeFile(baseline, JSON.stringify({ products }));
+  products[0].characteristics = [
+    { name: "Вес", values: [20, 30] },
+    { name: "Цвет", values: ["белый", "синий"] },
+  ];
+  const savePart = () =>
+    writeFile(part(0), JSON.stringify({ products: products.slice(0, 10) }));
+  await savePart();
+  assert.equal(await run(), false);
+  await assert.rejects(readFile(output), { code: "ENOENT" });
+  products[0].characteristics[0].values = [40, 20];
+  await savePart();
+  assert.equal(await run(), true);
+  assert.deepEqual(
+    JSON.parse(await readFile(output, "utf8")).products,
+    products,
+  );
+});
