@@ -163,6 +163,9 @@ jobs:
       contents: write
       actions: read
     uses: ./.github/workflows/publish.yml
+    secrets:
+      BEGET_SSH_PRIVATE_KEY: ${{ secrets.BEGET_SSH_PRIVATE_KEY }}
+      BEGET_SSH_KNOWN_HOSTS: ${{ secrets.BEGET_SSH_KNOWN_HOSTS }}
     with:
       baseline: ${{ needs.compare.outputs.baseline }}
       revision: ${{ needs.save.outputs.revision }}

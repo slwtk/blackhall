@@ -2,6 +2,11 @@ name: Publish verified Black Hall build
 
 on:
   workflow_call:
+    secrets:
+      BEGET_SSH_PRIVATE_KEY:
+        required: true
+      BEGET_SSH_KNOWN_HOSTS:
+        required: true
     inputs:
       revision:
         required: true
