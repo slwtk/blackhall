@@ -31,6 +31,9 @@ jobs:
       contents: write
       actions: read
     uses: ./.github/workflows/publish.yml
+    secrets:
+      BEGET_SSH_PRIVATE_KEY: ${{ secrets.BEGET_SSH_PRIVATE_KEY }}
+      BEGET_SSH_KNOWN_HOSTS: ${{ secrets.BEGET_SSH_KNOWN_HOSTS }}
     with:
       revision: ${{ github.sha }}
       artifact_id: ${{ needs.verify.outputs.artifact_id }}
